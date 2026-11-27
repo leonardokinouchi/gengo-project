@@ -1,38 +1,58 @@
 # Gengo (言語)
 
-Aplicativo em português para estudar japonês e mandarim. Você pode consultar uma palavra, adicioná-la ao seu vocabulário e depois revisá-la com flashcards.
+Aplicativo em português para estudar **japonês e mandarim**. Consulte uma palavra, organize seu vocabulário e revise o que aprendeu com flashcards de repetição espaçada.
+
+[![CI](https://github.com/leonardokinouchi/gengo-project/actions/workflows/ci.yml/badge.svg)](https://github.com/leonardokinouchi/gengo-project/actions/workflows/ci.yml)
 
 ## O que dá para fazer
 
-- Gerenciar vocabulário, frases e regras de gramática por idioma.
-- Revisar flashcards com repetição espaçada baseada em SM-2, com fases de aprendizado, revisão e reaprendizado.
-- Buscar em CC-CEDICT para mandarim e JMdict para japonês. A busca japonesa tenta recuperar a forma de dicionário de uma palavra flexionada. Por exemplo, os testes cobrem a transformação de 買って em 買う. O Wikcionário japonês complementa a busca para formas literárias e clássicas.
-- Criar uma biblioteca de textos e usar IA opcionalmente para gerar frases, exercícios de gramática e traduções.
+- Organizar palavras, frases, regras de gramática e textos por idioma.
+- Consultar o JMdict para japonês e o CC-CEDICT para mandarim. A busca japonesa reconhece formas flexionadas como **買って** e procura a entrada **買う**. O Wikcionário japonês complementa a busca de formas literárias e clássicas.
+- Revisar flashcards de palavras, frases e gramática. A avaliação de cada cartão ajusta a próxima data de revisão.
+- Usar IA opcionalmente para gerar frases e exemplos de gramática ou traduzir textos.
 
-## Como rodar
+## Rodar localmente
 
-Use Node.js 24 e npm. Na raiz do projeto, execute:
+Use **Node.js 24** e **npm**. Clone o repositório e inicie o servidor:
 
 ```bash
+git clone https://github.com/leonardokinouchi/gengo-project.git
+cd gengo-project
 npm ci
 npm run dev
 ```
 
-Abra [http://localhost:3000](http://localhost:3000) e escolha japonês ou mandarim. O app cria um banco SQLite vazio no primeiro uso. As consultas ao dicionário dependem de acesso à internet.
+Abra [localhost:3000](http://localhost:3000). O SQLite é criado no primeiro uso. A consulta aos dicionários precisa de internet.
 
-Para habilitar os recursos de IA, copie `.env.example` para `.env.local` e preencha `OPENCODE_API_KEY` com sua chave da OpenCode. A chave é lida no servidor. Cadastros, flashcards e dicionários funcionam sem ela.
+### Experimente uma primeira revisão
 
-Por padrão, os dados ficam em `src/data/`. Para usar outro local, defina `GENGO_DATA_DIR` com um caminho absoluto. Faça backup do banco antes de alterar esse caminho.
+1. Escolha **Japonês** e abra a seção **Palavras**.
+2. Consulte **買う** e salve a palavra com leitura e tradução.
+3. Abra **Revisão**, vire o cartão e avalie como foi lembrar da resposta. O Gengo calcula quando o cartão volta para a fila.
 
-## Arquitetura
+### Configuração opcional
 
-- **Next.js e React** para as páginas, a interface de estudo compartilhada e as rotas da API.
-- **SQLite e better-sqlite3** para persistência local, com WAL e separação dos registros por idioma.
-- **Tailwind CSS** para a interface e **Node.js Test Runner** para os testes de desinflexão, busca e cobertura de vocabulário.
+Copie [`.env.example`](.env.example) para `.env.local` na raiz do projeto e preencha as variáveis que quiser usar.
 
-A instância foi projetada para uso pessoal. Para oferecer acesso pela internet, proteja as rotas de leitura e escrita. A API atual usa um banco compartilhado e não autentica usuários.
+| Variável | Uso |
+| --- | --- |
+| `OPENCODE_API_KEY` | Habilita a geração e tradução com IA pela OpenCode. A chave é lida no servidor. Os dicionários e flashcards funcionam com o campo vazio. |
+| `GENGO_DATA_DIR` | Diretório absoluto do banco de dados. O padrão é `src/data/`. |
 
-## Verificações
+## Como o projeto é organizado
+
+| Caminho | Responsabilidade |
+| --- | --- |
+| [`src/app`](src/app) | Páginas e rotas da API no Next.js App Router. |
+| [`src/features/study`](src/features/study) | Interface e fluxo de estudo compartilhados pelos dois idiomas. |
+| [`src/lib/languages`](src/lib/languages) | Configuração de dicionário, níveis e rótulos de cada idioma. |
+| [`src/lib/srs.js`](src/lib/srs.js) | Agendamento baseado em SM-2, com fases de aprendizado, revisão e reaprendizado. |
+| [`src/lib/db.js`](src/lib/db.js) | Persistência local em SQLite. |
+| [`test`](test) | Testes da desinflexão japonesa, do Wikcionário e do reconhecimento de vocabulário em frases. |
+
+O Gengo foi projetado para uso pessoal. As rotas da API não autenticam usuários e usam um banco compartilhado por instância. Proteja o acesso antes de disponibilizar uma instância na internet.
+
+## Desenvolvimento
 
 ```bash
 npm run lint
@@ -40,4 +60,4 @@ npm test
 npm run build
 ```
 
-O GitHub Actions executa essas verificações em pushes e pull requests. Veja o [roadmap](ROADMAP.md) para acompanhar as próximas melhorias. O código do Gengo está publicado para consulta e ainda não tem uma licença de reutilização definida.
+O GitHub Actions roda as mesmas verificações em pushes e pull requests. Os planos de evolução estão no [roadmap](ROADMAP.md). O projeto ainda não tem licença de reutilização definida.
