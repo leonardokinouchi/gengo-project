@@ -1,0 +1,60 @@
+const mandarimConfig = {
+  id: "mandarim",
+  languageCode: "zh",
+  route: "/mandarim",
+  title: "Guia de Estudos de Mandarim",
+  description:
+    "Um espaço para guardar o que você aprendeu e revisar com repetição espaçada.",
+  seal: "\u6c49",
+  dictionary: {
+    enabled: true,
+    endpoint: "/api/dictionary/search",
+    exactMatchFields: ["hanzi", "traditional"],
+    resultScriptField: "hanzi",
+    resultReadingField: "pinyin",
+    secondaryScriptField: "traditional",
+  },
+  phraseGeneration: {
+    label: "Nivel HSK",
+    defaultLevel: "HSK 1",
+    levels: ["HSK 1", "HSK 2", "HSK 3", "HSK 4", "HSK 5", "HSK 6"],
+  },
+  grammarGeneration: {
+    label: "Nivel HSK",
+    defaultLevel: "HSK 1",
+    levels: ["HSK 1", "HSK 2", "HSK 3", "HSK 4", "HSK 5", "HSK 6"],
+  },
+  labels: {
+    words: "Palavras",
+    word: "Palavra",
+    grammar: "Gramática",
+    grammarTopic: "Tópicos de gramática",
+    phrases: "Frases",
+    phrase: "Frase",
+    script: "Hanzi",
+    reading: "Pinyin",
+    sentence: "Chinês",
+    translation: "Tradução",
+  },
+  placeholders: {
+    wordSearch: "Buscar por hanzi, pinyin ou tradução",
+    grammarSearch: "Buscar por título, explicação ou exemplo",
+    phraseSearch: "Buscar por chinês, pinyin ou tradução",
+    wordScript: "Hanzi",
+    wordReading: "Pinyin",
+    wordTranslation: "Tradução",
+    phraseSentence: "Chinês",
+    phraseReading: "Pinyin",
+    phraseTranslation: "Tradução",
+    grammarTitle: "Título",
+    grammarExplanation: "Explicação",
+    grammarExample: "Exemplo",
+  },
+  copy: {
+    wordStatsHint: "Hanzi, pinyin e tradução",
+    phraseStatsHint: "Chinês, pinyin e tradução",
+    grammarStatsHint: "Título, explicação e exemplo",
+  },
+};
+
+export default mandarimConfig;

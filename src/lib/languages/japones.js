@@ -1,0 +1,60 @@
+const japonesConfig = {
+  id: "japones",
+  languageCode: "ja",
+  route: "/japones",
+  title: "Guia de Estudos de Japonês",
+  description:
+    "Estude japonês com busca no JMdict, revisão espaçada e espaço para vocabulário, gramática e frases.",
+  seal: "\u65e5",
+  dictionary: {
+    enabled: true,
+    endpoint: "/api/dictionary/japanese/search",
+    exactMatchFields: ["matchedSurface", "kanji", "kana", "reading"],
+    resultScriptField: "kanji",
+    resultReadingField: "reading",
+    secondaryScriptField: "kana",
+  },
+  phraseGeneration: {
+    label: "Nivel JLPT",
+    defaultLevel: "N5",
+    levels: ["N5", "N4", "N3", "N2", "N1"],
+  },
+  grammarGeneration: {
+    label: "Nivel JLPT",
+    defaultLevel: "N5",
+    levels: ["N5", "N4", "N3", "N2", "N1"],
+  },
+  labels: {
+    words: "Palavras",
+    word: "Palavra",
+    grammar: "Gramática",
+    grammarTopic: "Tópicos de gramática",
+    phrases: "Frases",
+    phrase: "Frase",
+    script: "Kanji",
+    reading: "Leitura",
+    sentence: "Japonês",
+    translation: "Tradução",
+  },
+  placeholders: {
+    wordSearch: "Buscar por kanji, kana, leitura ou tradução",
+    grammarSearch: "Buscar por título, explicação ou exemplo",
+    phraseSearch: "Buscar por japonês, leitura ou tradução",
+    wordScript: "Kanji ou kana",
+    wordReading: "Leitura",
+    wordTranslation: "Tradução",
+    phraseSentence: "Japonês",
+    phraseReading: "Leitura",
+    phraseTranslation: "Tradução",
+    grammarTitle: "Título",
+    grammarExplanation: "Explicação",
+    grammarExample: "Exemplo",
+  },
+  copy: {
+    wordStatsHint: "Kanji ou kana, leitura e tradução",
+    phraseStatsHint: "Japonês, leitura e tradução",
+    grammarStatsHint: "Título, explicação e exemplo",
+  },
+};
+
+export default japonesConfig;

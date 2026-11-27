@@ -1,0 +1,24 @@
+{
+  "name": "Gengo - Portal de Estudo de Idiomas",
+  "short_name": "Gengo",
+  "description": "App de estudo de idiomas com flashcards SRS, dicionário e IA.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#d9c18f",
+  "theme_color": "#8e1f1b",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
