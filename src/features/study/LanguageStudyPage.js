@@ -144,6 +144,14 @@ export default function LanguageStudyPage({ account, config }) {
     [dueWords, duePhrases, dueGrammar]
   );
   const totalDueCount = allDueItems.length;
+  const nextReviewAt = useMemo(() => {
+    let next = Infinity;
+    for (const item of [...data.words, ...data.phrases, ...data.grammar]) {
+      const due = Date.parse(item.dueDate);
+      if (due < next) next = due;
+    }
+    return Number.isFinite(next) ? next : null;
+  }, [data.words, data.phrases, data.grammar]);
   const allDueItemsRef = useRef(allDueItems);
   const reviewSessionItems = activeTab === "review" ? reviewQueue : allDueItems;
   const currentItem = reviewSessionItems[currentReviewIndex] || null;
@@ -508,21 +516,33 @@ export default function LanguageStudyPage({ account, config }) {
           <section className="study-content">
         {activeTab === "dashboard" && (
           <div className="gengo-dashboard">
-            <div className="gengo-metrics">
-              <div><strong>{totalDueCount}</strong><span>para revisar</span></div>
-              <div><strong>{data.words.length}</strong><span>palavras</span></div>
-            </div>
-            <button className="gengo-primary" type="button" onClick={() => setActiveTab(totalDueCount ? "review" : "words")}>
-              {totalDueCount ? "Começar revisão" : "Adicionar palavra"}
-            </button>
-            <section className="gengo-today">
-              <h2>Revisão de hoje</h2>
-              {totalDueCount ? (
-                <ul>{allDueItems.slice(0, 5).map((item) => (
-                  <li key={item._section + item.id}>{item.hanzi || item.chinese || item.title}{item.translation ? " · " + item.translation : ""}</li>
-                ))}</ul>
-              ) : <p>Nenhum cartão pendente.</p>}
-            </section>
+            {!isLoading && (
+              <>
+                <section className="gengo-today" aria-labelledby="dashboard-review-title">
+                  <div>
+                    <h2 id="dashboard-review-title">Revisão</h2>
+                    {totalDueCount > 0 ? (
+                      <p>{totalDueCount} {totalDueCount === 1 ? "cartão para revisar" : "cartões para revisar"}</p>
+                    ) : nextReviewAt ? (
+                      <p>Próxima revisão em <time dateTime={new Date(nextReviewAt).toISOString()}>
+                        {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(nextReviewAt)}
+                      </time></p>
+                    ) : <p>Nenhum cartão pendente.</p>}
+                  </div>
+                  {totalDueCount > 0 && (
+                    <button className="gengo-primary" type="button" onClick={() => setActiveTab("review")}>Começar revisão</button>
+                  )}
+                </section>
+                <section aria-labelledby="dashboard-collection-title">
+                  <h2 className="gengo-dashboard-heading" id="dashboard-collection-title">Seu acervo</h2>
+                  <div className="gengo-metrics">
+                    <div><strong>{data.words.length}</strong><span>Palavras</span></div>
+                    <div><strong>{data.phrases.length}</strong><span>Frases</span></div>
+                    <div><strong>{data.grammar.length}</strong><span>Tópicos de gramática</span></div>
+                  </div>
+                </section>
+              </>
+            )}
           </div>
         )}
 

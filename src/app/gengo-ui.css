@@ -170,7 +170,7 @@
 .language-switch a[aria-current] { color: white; background: var(--gengo-green); }
 .study-status { margin: 0; font-size: .9rem; }
 .gengo-dashboard, .gengo-review { display: grid; gap: 1rem; max-width: 53rem; }
-.gengo-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.gengo-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; }
 .gengo-metrics > div, .gengo-today, .gengo-review-card, .review-notice {
   background: white;
   border: 1px solid var(--gengo-line);
@@ -178,10 +178,10 @@
 }
 .gengo-metrics > div { display: grid; padding: 1rem; }
 .gengo-metrics strong { font-size: 2rem; line-height: 1.2; }
-.gengo-today { overflow: hidden; }
-.gengo-today h2 { background: var(--gengo-tint); font-size: 1.05rem; font-weight: 700; padding: .7rem 1rem; }
-.gengo-today p, .gengo-today li { padding: .65rem 1rem; }
-.gengo-today li + li { border-top: 1px solid var(--gengo-line); }
+.gengo-today { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: 1rem; }
+.gengo-today h2, .gengo-dashboard-heading { font-size: 1.05rem; font-weight: 700; margin: 0 0 .35rem; }
+.gengo-today p { color: #475951; }
+.gengo-dashboard-heading { margin-bottom: .65rem; }
 .gengo-review-progress { display: flex; gap: .5rem; justify-content: space-between; }
 .gengo-review-progress span { color: #475951; font-size: .9rem; }
 .gengo-review progress { appearance: none; width: 100%; height: .55rem; border: 0; border-radius: 99px; overflow: hidden; background: var(--gengo-tint); }
