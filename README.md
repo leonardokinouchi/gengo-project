@@ -60,4 +60,4 @@ npm test
 npm run build
 ```
 
-O GitHub Actions roda as mesmas verificações em pushes e pull requests. Os planos de evolução estão no [roadmap](ROADMAP.md). O projeto ainda não tem licença de reutilização definida.
+O GitHub Actions roda as mesmas verificações em pushes e pull requests. Depois que a CI passa na `main`, o workflow faz o [deploy na VPS](deploy/README.md). Os planos de evolução estão no [roadmap](ROADMAP.md). O projeto ainda não tem licença de reutilização definida.
