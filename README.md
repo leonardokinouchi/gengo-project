@@ -50,7 +50,7 @@ Copie [`.env.example`](.env.example) para `.env.local` na raiz do projeto e pree
 | [`src/lib/db.js`](src/lib/db.js) | Persistência local em SQLite. |
 | [`test`](test) | Testes da desinflexão japonesa, do Wikcionário e do reconhecimento de vocabulário em frases. |
 
-O Gengo foi projetado para uso pessoal. As rotas da API não autenticam usuários e usam um banco compartilhado por instância. Proteja o acesso antes de disponibilizar uma instância na internet.
+Cada conta tem seu próprio acervo, progresso e banco de estudo. O cadastro usa e-mail e senha, sem envio de mensagens nesta versão. O plano Free permite até 200 itens salvos e 10 solicitações de IA por dia UTC. A conta proprietária pode receber Pro sem cobrança e sem essas cotas.
 
 ## Desenvolvimento
 
@@ -58,6 +58,7 @@ O Gengo foi projetado para uso pessoal. As rotas da API não autenticam usuário
 npm run lint
 npm test
 npm run build
+node scripts/production-smoke.mjs
 ```
 
 O GitHub Actions roda as mesmas verificações em pushes e pull requests. Depois que a CI passa na `main`, o workflow faz o [deploy na VPS](deploy/README.md). Os planos de evolução estão no [roadmap](ROADMAP.md). O projeto ainda não tem licença de reutilização definida.

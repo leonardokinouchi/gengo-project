@@ -6,8 +6,6 @@ import { makeId, normalizeStudyWord } from "@/lib/study-schema";
 import {
   formatReviewInterval,
   getDueItems,
-  isLeech,
-  isLearning,
   reviewDifficultyLabel,
   scheduleReviewItem,
 } from "@/lib/srs";
@@ -19,7 +17,6 @@ import {
   filterGrammar,
   filterPhrases,
   filterWords,
-  formatDate,
 } from "@/lib/study-utils";
 import GrammarGeneratorPanel from "@/components/study/GrammarGeneratorPanel";
 import { EmptyState, GhostButton, ItemCard, PrimaryButton, SearchInput, SectionCard } from "@/components/study/ui";
@@ -39,7 +36,7 @@ function FormField({ label, hint, children }) {
   );
 }
 
-export default function LanguageStudyPage({ config }) {
+export default function LanguageStudyPage({ account, config }) {
   const { labels, placeholders, copy } = config;
   const dictionary = config.dictionary || {};
   const suggestionScriptField = dictionary.resultScriptField || "hanzi";
@@ -50,6 +47,53 @@ export default function LanguageStudyPage({ config }) {
   const { data, setData, isLoading, isSaving, error, saveMessage, persistData } =
     useStudyData(language);
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sound, setSound] = useState(false);
+  const soundContext = useRef(null);
+  const [reviewStatus, setReviewStatus] = useState({ pending: 0, error: "" });
+  const [hasReviewed, setHasReviewed] = useState(false);
+  const outboundReviews = useRef([]);
+  const reviewSending = useRef(false);
+  const lastClick = useRef("");
+  const soundKey = "gengo-review-sound:" + account.id;
+
+  useEffect(() => {
+    queueMicrotask(() => setSound(localStorage.getItem(soundKey) === "on"));
+    function warn(event) {
+      if (!outboundReviews.current.length) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [soundKey]);
+
+  function feedbackTone() {
+    if (!sound || !window.AudioContext) return;
+    try {
+      const context = soundContext.current ||= new AudioContext();
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      tone.frequency.value = 490;
+      gain.gain.setValueAtTime(0.035, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.12);
+      tone.connect(gain).connect(context.destination);
+      context.resume().catch(() => {});
+      tone.start();
+      tone.stop(context.currentTime + 0.13);
+    } catch {
+      // Sinal visual continua disponível quando o áudio local é bloqueado.
+    }
+  }
+
+  async function signOut() {
+    try {
+      const response = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "logout" }) });
+      if (response.ok) window.location.assign("/");
+    } catch {
+      setMenuOpen(true);
+    }
+  }
 
   const [wordQuery, setWordQuery] = useState("");
   const [grammarQuery, setGrammarQuery] = useState("");
@@ -175,7 +219,7 @@ export default function LanguageStudyPage({ config }) {
       ? data.words.map((item) => (item.id === editingWordId ? nextWord : item))
       : [nextWord, ...data.words];
 
-    await persistData({ ...data, words: nextWords });
+    if (!await persistData({ ...data, words: nextWords })) return;
     setWordForm({ hanzi: "", pinyin: "", translation: "" });
     setEditingWordId(null);
     resetWordLookup();
@@ -209,7 +253,7 @@ export default function LanguageStudyPage({ config }) {
       ? data.grammar.map((item) => (item.id === editingGrammarId ? nextItem : item))
       : [nextItem, ...data.grammar];
 
-    await persistData({ ...data, grammar: nextItems });
+    if (!await persistData({ ...data, grammar: nextItems })) return;
     setGrammarForm({ title: "", explanation: "", example: "" });
     setEditingGrammarId(null);
   }
@@ -242,7 +286,7 @@ export default function LanguageStudyPage({ config }) {
       ? data.phrases.map((item) => (item.id === editingPhraseId ? nextItem : item))
       : [nextItem, ...data.phrases];
 
-    await persistData({ ...data, phrases: nextItems });
+    if (!await persistData({ ...data, phrases: nextItems })) return;
     setPhraseForm({ chinese: "", pinyin: "", translation: "" });
     setEditingPhraseId(null);
   }
@@ -321,28 +365,68 @@ export default function LanguageStudyPage({ config }) {
     await persistData(nextData);
   }
 
-  async function reviewItem(section, itemId, difficulty) {
-    let reviewedItem = null;
-    const nextItems = data[section].map((item) => {
-      if (item.id !== itemId) return item;
-      reviewedItem = scheduleReviewItem(item, difficulty);
-      return reviewedItem;
-    });
-    await persistData({ ...data, [section]: nextItems });
-    setIsRevealed(false);
-
-    if (difficulty === "again" && reviewedItem) {
-      setReviewQueue((queue) => {
-        const queueWithoutReviewedItem = queue.filter(
-          (queueItem) => !(queueItem._section === section && queueItem.id === itemId)
-        );
-
-        return [...queueWithoutReviewedItem, { ...reviewedItem, _section: section }];
+  async function syncReviews() {
+    if (reviewSending.current || !outboundReviews.current.length) return;
+    reviewSending.current = true;
+    setReviewStatus({ pending: outboundReviews.current.length, error: "" });
+    try {
+      while (outboundReviews.current.length) {
+        const review = outboundReviews.current[0];
+        const response = await fetch("/api/reviews", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(review),
+          signal: AbortSignal.timeout(10000),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          const error = new Error(result.message || "Não foi possível salvar a avaliação.");
+          error.restart = response.status === 409 || response.status === 404;
+          throw error;
+        }
+        outboundReviews.current.shift();
+        if (result.item) {
+          setData((before) => ({
+            ...before,
+            [review.section]: before[review.section].map((item) =>
+              item.id === review.id && item.reviewRevision <= result.item.reviewRevision
+                ? { ...item, ...result.item }
+                : item
+            ),
+          }));
+        }
+        setReviewStatus({ pending: outboundReviews.current.length, error: "" });
+      }
+    } catch (error) {
+      setReviewStatus({
+        pending: outboundReviews.current.length,
+        error: error.restart ? error.message : "Avaliação pendente. Confira a conexão e tente novamente.",
+        restart: Boolean(error.restart),
       });
-      return;
+    } finally {
+      reviewSending.current = false;
     }
+  }
 
-    setCurrentReviewIndex((index) => index + 1);
+  function reviewItem(difficulty) {
+    if (!currentItem || reviewStatus.error || isSaving) return;
+    const { _section: section, id, reviewRevision } = currentItem;
+    const clickKey = [section, id, reviewRevision, currentReviewIndex].join(":");
+    if (lastClick.current === clickKey) return;
+    lastClick.current = clickKey;
+    const next = { ...scheduleReviewItem(currentItem, difficulty), reviewRevision: reviewRevision + 1 };
+    outboundReviews.current.push({ section, id, reviewRevision, difficulty, language, eventId: crypto.randomUUID() });
+    setHasReviewed(true);
+    setReviewStatus({ pending: outboundReviews.current.length, error: "" });
+    setData((before) => ({ ...before, [section]: before[section].map((item) => item.id === id ? next : item) }));
+    setIsRevealed(false);
+    if (difficulty === "again") {
+      setReviewQueue((queue) => [...queue.slice(0, currentReviewIndex), ...queue.slice(currentReviewIndex + 1), next]);
+    } else {
+      setCurrentReviewIndex((index) => index + 1);
+    }
+    feedbackTone();
+    void syncReviews();
   }
 
   function mergeVocabularyWord(word) {
@@ -367,200 +451,79 @@ export default function LanguageStudyPage({ config }) {
   return (
     <main className="ancient-page app-page study-page min-h-screen">
       <div className="study-shell">
-        <aside className="study-sidebar">
-          <Link href="/" className="brand-lockup study-brand" aria-label="Voltar ao início do Gengo">
-            <span className="brand-mark" aria-hidden="true">語</span>
-            <span><strong>Gengo</strong><small>estúdio de idiomas</small></span>
-          </Link>
-
-          <div className="sidebar-language">
-            <span className="sidebar-language-seal" aria-hidden="true">{config.seal}</span>
-            <span><small>Estudando</small><strong>{language === "ja" ? "Japonês" : "Mandarim"}</strong></span>
-          </div>
-
+        <div className="study-mobile-bar">
+          <button type="button" aria-expanded={menuOpen} aria-controls="gengo-sidebar" onClick={() => setMenuOpen(!menuOpen)}>☰<span className="sr-only"> Menu</span></button>
+          <Link className="gengo-logo" href="/" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }}>Gengo 語</Link>
+        </div>
+        <aside id="gengo-sidebar" className={`study-sidebar ${menuOpen ? "menu-open" : ""}`}>
+          <Link href="/" className="gengo-logo study-desktop-logo" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }}>Gengo 語</Link>
           <nav className="study-tabs" aria-label="Módulos de estudo">
             {STUDY_TABS.map((tab) => (
-              <button
-                type="button"
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+              <button type="button" key={tab.id}
+                onClick={() => { setActiveTab(tab.id); setMenuOpen(false); lastClick.current = ""; }}
                 aria-current={activeTab === tab.id ? "page" : undefined}
-                className={`tab-btn ${activeTab === tab.id ? "tab-btn-active" : ""}`}
-              >
-                <span className="tab-glyph" aria-hidden="true">{tab.glyph}</span>
-                <span className="tab-copy"><strong>{tab.label}</strong><small>{tab.hint}</small></span>
-                {tab.id === "review" && totalDueCount > 0 ? (
-                  <span className="tab-count" aria-label={`${totalDueCount} revisões pendentes`}>{totalDueCount}</span>
-                ) : null}
+                className={`tab-btn ${activeTab === tab.id ? "tab-btn-active" : ""}`}>
+                {tab.label}
               </button>
             ))}
           </nav>
-
-          <div className="sidebar-summary">
-            <p>Progresso da coleção</p>
-            <strong>{data.words.length + data.grammar.length + data.phrases.length}</strong>
-            <span>itens de estudo salvos</span>
-            <div className="sidebar-summary-track"><i style={{ width: `${Math.min(100, wordCoverage.coveragePercent)}%` }} /></div>
-            <small>{wordCoverage.coveragePercent}% do vocabulário já aparece em frases</small>
+          <div className="study-account">
+            <span>Plano {account.plan === "pro" ? "Pro" : "Free"}</span>
+            <label><input type="checkbox" checked={sound} onChange={(event) => {
+              setSound(event.target.checked);
+              localStorage.setItem(soundKey, event.target.checked ? "on" : "off");
+            }} /> Efeitos sonoros</label>
+            <button type="button" disabled={Boolean(reviewStatus.pending)} onClick={signOut}>Sair</button>
           </div>
         </aside>
-
         <div className="study-main">
-          <header className="study-hero">
-            <div className="study-hero-topline">
-              <div>
-                <p className="eyebrow">Gengo / {language === "ja" ? "Japonês" : "Mandarim"}</p>
-                <p className="study-kicker">Seu espaço de prática contínua</p>
-              </div>
-              <Link href="/" className="app-back-link">
-                <span aria-hidden="true">←</span> Trocar idioma
-              </Link>
+          <header className="gengo-study-header">
+            <h1>{STUDY_TABS.find((tab) => tab.id === activeTab)?.label}</h1>
+            <div className="language-switch" aria-label="Idioma de estudo">
+              <Link href="/japones" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }} aria-current={language === "ja" ? "page" : undefined}>Japonês</Link>
+              <Link href="/mandarim" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }} aria-current={language === "zh" ? "page" : undefined}>Mandarim</Link>
             </div>
-            <div className="study-hero-content">
-              <div>
-                <h1>{config.title.replace("Guia de Estudos de ", "")}</h1>
-                <p>{config.description}</p>
-              </div>
-              <div className="study-hero-stats" aria-label="Resumo da coleção">
-                <span><small>{labels.words}</small><strong>{data.words.length}</strong></span>
-                <span><small>{labels.phrases}</small><strong>{data.phrases.length}</strong></span>
-                <span className={totalDueCount > 0 ? "is-alert" : ""}><small>Para revisar</small><strong>{totalDueCount}</strong></span>
-              </div>
-            </div>
-            {(isLoading || isSaving || saveMessage || error) ? (
-              <div className={`study-feedback ${error ? "is-error" : ""}`} role="status">
-                <i aria-hidden="true" />
-                {isLoading ? <p>Carregando seus dados...</p> : null}
-                {isSaving ? <p>Salvando alterações...</p> : null}
-                {saveMessage ? <p>{saveMessage}</p> : null}
-                {error ? <p>{error}</p> : null}
-              </div>
-            ) : null}
           </header>
-
-          <section className="study-content" aria-live="polite">
-
-        {activeTab === "dashboard" ? (
-          <>
-            <section className="dashboard-command-center rounded-2xl p-5 sm:p-6">
-              <div>
-                <p className="eyebrow">Seu próximo passo</p>
-                <h2 className="mt-1 text-2xl font-bold text-[var(--ink-strong)]">
-                  {totalDueCount > 0
-                    ? `${totalDueCount} card${totalDueCount === 1 ? "" : "s"} esperando por você`
-                    : "Construa um estudo que tenha a sua cara"}
-                </h2>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--ink-soft)]">
-                  {totalDueCount > 0
-                    ? "Uma sessão curta agora mantém o vocabulário vivo e libera espaço para aprender algo novo."
-                    : "Adicione uma palavra, leia um texto real ou crie frases para transformar seu material em revisão."}
-                </p>
-              </div>
-              <div className="dashboard-command-actions">
-                <PrimaryButton type="button" onClick={() => setActiveTab(totalDueCount > 0 ? "review" : "words")}>
-                  {totalDueCount > 0 ? "Começar revisão" : `Adicionar ${labels.word.toLowerCase()}`}
-                </PrimaryButton>
-                <GhostButton type="button" onClick={() => setActiveTab("texts")}>
-                  Estudar com texto
-                </GhostButton>
-                <GhostButton type="button" onClick={() => setActiveTab("phrases")}>
-                  Criar frases
-                </GhostButton>
-              </div>
-            </section>
-
-            <section className="dashboard-metrics grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <SectionCard className="metric-card metric-card-words" title={`${labels.words} Aprendidas`}>
-              <p className="text-3xl font-bold">{data.words.length}</p>
-              <p className="text-sm text-amber-800">{copy.wordStatsHint}</p>
-            </SectionCard>
-            <SectionCard className="metric-card metric-card-grammar" title={labels.grammarTopic}>
-              <p className="text-3xl font-bold">{data.grammar.length}</p>
-              <p className="text-sm text-amber-800">{copy.grammarStatsHint}</p>
-            </SectionCard>
-            <SectionCard className="metric-card metric-card-phrases" title={`${labels.phrases} Salvas`}>
-              <p className="text-3xl font-bold">{data.phrases.length}</p>
-              <p className="text-sm text-amber-800">{copy.phraseStatsHint}</p>
-            </SectionCard>
-            <SectionCard className="metric-card metric-card-coverage" title="Cobertura por Frases">
-              <p className="text-3xl font-bold">{wordCoverage.coveragePercent}%</p>
-              <p className="text-sm text-amber-800">
-                {wordCoverage.coveredWordsCount} de {wordCoverage.totalWords} palavras aparecem em frases salvas
-              </p>
-            </SectionCard>
-            <div className="sm:col-span-2 xl:col-span-4">
-              <SectionCard className="dashboard-wide-card" title="Palavras sem frase">
-                {wordCoverage.totalWords === 0 ? (
-                  <p className="text-amber-900">Adicione palavras para calcular a cobertura.</p>
-                ) : wordCoverage.uncoveredWords.length === 0 ? (
-                  <p className="text-amber-900">Perfeito: todas as palavras ja aparecem em frases.</p>
-                ) : (
-                  <>
-                    <p className="text-sm text-amber-900">
-                      {wordCoverage.uncoveredWords.length} palavra(s) ainda não aparecem em frases.
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {wordCoverage.uncoveredWords.slice(0, 16).map((item) => (
-                        <span
-                          key={item.id}
-                          className="rounded-full bg-amber-100 px-3 py-1 text-sm text-amber-900"
-                        >
-                          {item.hanzi} ({item.pinyin})
-                        </span>
-                      ))}
-                    </div>
-                    {wordCoverage.uncoveredWords.length > 16 ? (
-                      <p className="mt-2 text-xs text-[var(--ink-muted)]">
-                        Mostrando 16 de {wordCoverage.uncoveredWords.length} palavras sem frase.
-                      </p>
-                    ) : null}
-                  </>
-                )}
-              </SectionCard>
+          {(isLoading || isSaving || saveMessage || error) && (
+            <p className={`study-status ${error ? "account-error" : ""}`} role="status">
+              {error || (isLoading ? "Carregando…" : isSaving ? "Salvando…" : saveMessage)}
+            </p>
+          )}
+          {reviewStatus.pending > 0 && !reviewStatus.error && activeTab !== "review" && (
+            <p className="study-status" role="status">Sincronizando avaliações…</p>
+          )}
+          {reviewStatus.error && (
+            <div className="review-notice" role="alert">
+              {reviewStatus.error}
+              <button className="gengo-secondary" type="button" onClick={() => {
+                if (reviewStatus.restart) {
+                  if (!window.confirm("As avaliações ainda pendentes serão descartadas. Recarregar?")) return;
+                  outboundReviews.current = [];
+                  window.location.reload();
+                } else void syncReviews();
+              }}>{reviewStatus.restart ? "Recarregar revisão" : "Tentar novamente"}</button>
             </div>
-            <div className="sm:col-span-2 xl:col-span-4">
-              <SectionCard className="dashboard-wide-card" title="Revisão de hoje">
-                {totalDueCount === 0 ? (
-                  <p className="text-amber-900">
-                    Sem cards vencidos hoje. Continue adicionando palavras novas.
-                  </p>
-                ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {dueWords.slice(0, 8).map((word) => (
-                      <div
-                        key={word.id}
-                        className="mini-review-card rounded-lg p-3 text-sm"
-                      >
-                        <p className="text-lg font-semibold">{word.hanzi}</p>
-                        <p className="text-amber-800">{word.pinyin}</p>
-                      </div>
-                    ))}
-                    {dueGrammar.slice(0, 4).map((item) => (
-                      <div
-                        key={item.id}
-                        className="mini-review-card rounded-lg p-3 text-sm"
-                      >
-                        <p className="text-sm font-semibold">{labels.grammar}</p>
-                        <p className="text-amber-900">{item.title}</p>
-                      </div>
-                    ))}
-                    {duePhrases.slice(0, 4).map((item) => (
-                      <div
-                        key={item.id}
-                        className="mini-review-card rounded-lg p-3 text-sm"
-                      >
-                        <p className="text-sm font-semibold">{labels.phrase}</p>
-                        <p className="text-amber-900">{item.chinese}</p>
-                        <p className="text-amber-800">{item.pinyin}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </SectionCard>
+          )}
+          <section className="study-content">
+        {activeTab === "dashboard" && (
+          <div className="gengo-dashboard">
+            <div className="gengo-metrics">
+              <div><strong>{totalDueCount}</strong><span>para revisar</span></div>
+              <div><strong>{data.words.length}</strong><span>palavras</span></div>
             </div>
+            <button className="gengo-primary" type="button" onClick={() => setActiveTab(totalDueCount ? "review" : "words")}>
+              {totalDueCount ? "Começar revisão" : "Adicionar palavra"}
+            </button>
+            <section className="gengo-today">
+              <h2>Revisão de hoje</h2>
+              {totalDueCount ? (
+                <ul>{allDueItems.slice(0, 5).map((item) => (
+                  <li key={item._section + item.id}>{item.hanzi || item.chinese || item.title}{item.translation ? " · " + item.translation : ""}</li>
+                ))}</ul>
+              ) : <p>Nenhum cartão pendente.</p>}
             </section>
-          </>
-        ) : null}
+          </div>
+        )}
 
         {activeTab === "words" ? (
           <div className="study-module-grid grid gap-4 lg:grid-cols-2">
@@ -695,123 +658,44 @@ export default function LanguageStudyPage({ config }) {
           </div>
         ) : null}
 
-        {activeTab === "review" ? (
-          <SectionCard className="review-section" title="Revisão espaçada">
-            {totalDueCount === 0 ? (
-              <EmptyState symbol="✓" title="Tudo em dia" description="Não há cartões vencidos. Use esse tempo para ler um texto ou descobrir palavras novas." />
-            ) : (
-              <div className="space-y-3">
-                {currentItem ? (
-                  (() => {
-                    const section = currentItem._section;
-                    const itemLabel =
-                      section === "words"
-                        ? labels.word
-                        : section === "phrases"
-                          ? labels.phrase
-                          : labels.grammar;
-                    const frontText =
-                      section === "words"
-                        ? currentItem.hanzi
-                        : section === "phrases"
-                          ? currentItem.chinese
-                          : currentItem.title;
-
-                    return (
-                      <>
-                        <div className="review-session-meta">
-                          <span>Progresso da sessão</span>
-                          <strong>{currentReviewIndex + 1} <em>/ {reviewSessionItems.length}</em></strong>
-                        </div>
-                        <article className="review-card review-card-modern rounded-xl p-4">
-                          <p className="review-card-label">{itemLabel}</p>
-                          <p
-                            className={
-                              section === "grammar"
-                                ? "review-card-front text-xl font-bold"
-                                : section === "phrases"
-                                  ? "review-card-front text-2xl font-bold"
-                                  : "review-card-front text-3xl font-bold"
-                            }
-                          >
-                            {frontText}
-                          </p>
-
-                          {isRevealed ? (
-                            <>
-                              {section === "words" ? (
-                                <>
-                                  <p className="text-lg text-amber-700 italic">{currentItem.pinyin}</p>
-                                  <p className="text-sm text-amber-900">
-                                    Tradução: {currentItem.translation}
-                                  </p>
-                                </>
-                              ) : null}
-                              {section === "phrases" ? (
-                                <>
-                                  <p className="text-lg text-amber-700 italic">{currentItem.pinyin}</p>
-                                  <p className="text-sm text-amber-900">
-                                    Tradução: {currentItem.translation}
-                                  </p>
-                                </>
-                              ) : null}
-                              {section === "grammar" ? (
-                                <>
-                                  <p className="text-sm text-amber-900">{currentItem.explanation}</p>
-                                  <p className="text-sm text-amber-800">Exemplo: {currentItem.example}</p>
-                                </>
-                              ) : null}
-                            </>
-                          ) : null}
-
-                          <p className="review-card-meta mt-1 text-xs text-amber-700">
-                            Revisões: {currentItem.reviewsCount} · Intervalo:{" "}
-                            {formatReviewInterval(currentItem.intervalDays)} · Próxima:{" "}
-                            {formatDate(currentItem.dueDate)}
-                          </p>
-                          {isLearning(currentItem.phase) && (
-                            <p className="review-card-learning text-xs text-blue-700">
-                              Aprendendo - Passo {(currentItem.stepIndex ?? 0) + 1}
-                            </p>
-                          )}
-                          {isLeech(currentItem) && (
-                            <p className="review-card-leech text-xs font-semibold text-red-700">
-                              Leech - Considere deletar ou editar
-                            </p>
-                          )}
-
-                          {!isRevealed ? (
-                            <div className="mt-3">
-                              <PrimaryButton onClick={() => setIsRevealed(true)}>Revelar</PrimaryButton>
-                            </div>
-                          ) : (
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              {reviewOptions.map(({ difficulty, nextItem }) => {
-                                const ActionButton = difficulty === "easy" ? PrimaryButton : GhostButton;
-
-                                return (
-                                  <ActionButton
-                                    key={difficulty}
-                                    disabled={isSaving}
-                                    onClick={() => reviewItem(section, currentItem.id, difficulty)}
-                                  >
-                                    {reviewDifficultyLabel(difficulty)}: {formatReviewInterval(nextItem.intervalDays)}
-                                  </ActionButton>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </article>
-                      </>
-                    );
-                  })()
+        {activeTab === "review" && (
+          <section className="gengo-review" aria-label="Revisão espaçada">
+            {currentItem ? (
+              <>
+                <div className="gengo-review-progress">
+                  <strong>{currentReviewIndex + 1} de {reviewSessionItems.length}</strong>
+                  <span role="status">{reviewStatus.error ? "" : reviewStatus.pending ? "Sincronizando…" : hasReviewed ? "Salvo" : ""}</span>
+                </div>
+                <progress value={currentReviewIndex + 1} max={reviewSessionItems.length} />
+                <article className="gengo-review-card">
+                  <strong lang={language}>{currentItem.hanzi || currentItem.chinese || currentItem.title}</strong>
+                  {isRevealed && <>
+                    {currentItem.pinyin && <span lang={language}>{currentItem.pinyin}</span>}
+                    <hr />
+                    <p>{currentItem.translation || currentItem.explanation}</p>
+                    {currentItem.example && <span>{currentItem.example}</span>}
+                  </>}
+                </article>
+                {isRevealed ? (
+                  <div className="gengo-review-actions">
+                    {reviewOptions.map(({ difficulty, nextItem }) => (
+                      <button type="button" className={difficulty === "good" ? "gengo-primary" : "gengo-secondary"}
+                        key={difficulty} disabled={Boolean(reviewStatus.error) || isSaving} onClick={() => reviewItem(difficulty)}>
+                        {reviewDifficultyLabel(difficulty)}
+                        <small>{formatReviewInterval(nextItem.intervalDays)}</small>
+                      </button>
+                    ))}
+                  </div>
                 ) : (
-                  <EmptyState symbol="✓" title="Sessão concluída" description="Bom trabalho. Seu próximo ciclo já foi programado." />
+                  <button className="gengo-primary" type="button" onClick={() => { setIsRevealed(true); feedbackTone(); }}>Virar cartão</button>
                 )}
-              </div>
+              </>
+            ) : (
+              <EmptyState symbol="✓" title={currentReviewIndex > 0 ? "Revisão concluída" : "Tudo em dia"}
+                description={reviewStatus.pending ? "Há avaliações para sincronizar." : "Nenhum cartão pendente."} />
             )}
-          </SectionCard>
-        ) : null}
+          </section>
+        )}
 
         {activeTab === "grammar" ? (
           <div className="study-module-grid grid gap-4 lg:grid-cols-2">

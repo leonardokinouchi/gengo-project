@@ -49,7 +49,17 @@ export function useStudyData(language) {
   }, [language]);
 
   async function persistData(nextData) {
-    setData(nextData);
+    const changes = ["words", "grammar", "phrases"].flatMap((section) => {
+      const before = new Map(data[section].map((item) => [item.id, item]));
+      const after = new Map(nextData[section].map((item) => [item.id, item]));
+      return [
+        ...[...after.values()].filter((item) => before.get(item.id) !== item)
+          .map((item) => ({ section, id: item.id, values: item })),
+        ...[...before.keys()].filter((id) => !after.has(id))
+          .map((id) => ({ section, id, values: null })),
+      ];
+    });
+    if (!changes.length) return true;
     setIsSaving(true);
     setError("");
     setSaveMessage("");
@@ -58,7 +68,7 @@ export function useStudyData(language) {
       const response = await fetch("/api/study-data", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language, data: nextData }),
+        body: JSON.stringify({ language, changes }),
       });
 
       const payload = await response.json();
@@ -68,9 +78,11 @@ export function useStudyData(language) {
       }
 
       setData(payload.data);
-      setSaveMessage("Salvo com sucesso.");
+      setSaveMessage("Alterações salvas.");
+      return true;
     } catch (saveError) {
-      setError(String(saveError));
+      setError(saveError.message || "Não foi possível salvar.");
+      return false;
     } finally {
       setIsSaving(false);
       window.setTimeout(() => setSaveMessage(""), 1800);

@@ -1,6 +1,8 @@
 import Database from "better-sqlite3";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { DATA_DIRECTORY, FREE_ITEMS, RequestError } from "@/lib/accounts";
+import { scheduleReviewItem } from "@/lib/srs";
 import {
   DEFAULT_LANGUAGE,
   DEFAULT_STUDY_DATA,
@@ -9,35 +11,32 @@ import {
 } from "@/lib/study-schema";
 import { normalizeStudyText } from "@/lib/text-schema";
 
-const configuredDataDirectory = process.env.GENGO_DATA_DIR?.trim();
-
-if (configuredDataDirectory && !path.isAbsolute(configuredDataDirectory)) {
-  throw new Error("GENGO_DATA_DIR precisa ser um caminho absoluto.");
-}
-
-const DATABASE_DIR = configuredDataDirectory
-  ? path.normalize(configuredDataDirectory)
-  : path.join(process.cwd(), "src", "data");
-const DATABASE_PATH = path.join(DATABASE_DIR, "study-guide.db");
-const LEGACY_DATA_PATH = path.join(DATABASE_DIR, "study-guide.json");
 const SRS_TIMESTAMP_TABLES = ["words", "grammar", "phrases"];
 const TIMEZONE_SUFFIX_PATTERN = /(z|[+-]\d{2}:?\d{2})$/i;
 
-function ensureDatabaseDirectory() {
-  if (!existsSync(DATABASE_DIR)) {
-    mkdirSync(DATABASE_DIR, { recursive: true });
-  }
+const initializedAccounts = new Set();
+
+export function requireLanguage(value) {
+  if (value !== "ja" && value !== "zh") throw new RequestError(400, "Idioma inválido.");
+  return value;
 }
 
-function createConnection() {
-  ensureDatabaseDirectory();
-
-  const connection = new Database(DATABASE_PATH);
-  connection.pragma("journal_mode = WAL");
-  connection.pragma("foreign_keys = ON");
-  initializeDatabase(connection);
-
-  return connection;
+export function withStudyDatabase(account, operation) {
+  if (!/^(owner|[a-f0-9-]{36})$/.test(account.id)) throw new Error("Invalid internal account ID");
+  const directory = path.join(DATA_DIRECTORY, "users");
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const connection = new Database(path.join(directory, account.id + ".sqlite3"));
+  try {
+    connection.pragma("foreign_keys = ON");
+    if (!initializedAccounts.has(account.id)) {
+      connection.pragma("journal_mode = WAL");
+      initializeDatabase(connection);
+      initializedAccounts.add(account.id);
+    }
+    return operation(connection);
+  } finally {
+    connection.close();
+  }
 }
 
 function initializeDatabase(connection) {
@@ -125,10 +124,13 @@ function initializeDatabase(connection) {
 
   connection.exec(`
     CREATE INDEX IF NOT EXISTS idx_words_language_identity
-    ON words(language, hanzi, pinyin, translation)
+    ON words(language, hanzi, pinyin, translation);
+    CREATE TABLE IF NOT EXISTS review_events (
+      id TEXT PRIMARY KEY, section TEXT NOT NULL, item_id TEXT NOT NULL,
+      difficulty TEXT NOT NULL, language TEXT NOT NULL
+    );
   `);
 
-  seedFromLegacyJsonIfNeeded(connection);
   migrateSongsToStudyTexts(connection);
   normalizeStoredSrsTimestamps(connection);
   connection.pragma("optimize");
@@ -182,6 +184,9 @@ function ensureSrsColumns(connection, tableName) {
   const columns = connection.prepare(`PRAGMA table_info(${tableName})`).all();
   const columnNames = columns.map((col) => col.name);
 
+  if (!columnNames.includes("review_revision")) {
+    connection.exec(`ALTER TABLE ${tableName} ADD COLUMN review_revision INTEGER NOT NULL DEFAULT 0`);
+  }
   if (!columnNames.includes("phase")) {
     connection.exec(`ALTER TABLE ${tableName} ADD COLUMN phase TEXT NOT NULL DEFAULT 'learning'`);
   }
@@ -191,23 +196,6 @@ function ensureSrsColumns(connection, tableName) {
   if (!columnNames.includes("step_index")) {
     connection.exec(`ALTER TABLE ${tableName} ADD COLUMN step_index INTEGER NOT NULL DEFAULT 0`);
   }
-}
-
-function seedFromLegacyJsonIfNeeded(connection) {
-  const hasWords = connection.prepare("SELECT 1 FROM words LIMIT 1").get();
-  const hasGrammar = connection.prepare("SELECT 1 FROM grammar LIMIT 1").get();
-  const hasPhrases = connection.prepare("SELECT 1 FROM phrases LIMIT 1").get();
-  const hasAnyData = Boolean(hasWords || hasGrammar || hasPhrases);
-
-  if (hasAnyData || !existsSync(LEGACY_DATA_PATH)) {
-    return;
-  }
-
-  const raw = readFileSync(LEGACY_DATA_PATH, "utf8");
-  const parsed = JSON.parse(raw);
-  const data = normalizeStudyData(parsed, { language: DEFAULT_LANGUAGE });
-
-  writeStudyData(connection, data, { language: DEFAULT_LANGUAGE });
 }
 
 function normalizeTimestampToUtc(value) {
@@ -272,11 +260,11 @@ function writeStudyData(connection, data, options = {}) {
       INSERT INTO words (
         id, language, hanzi, pinyin, translation, created_at,
         reviews_count, interval_days, ease_factor, due_date, last_reviewed_at,
-        phase, lapses, step_index
+        phase, lapses, step_index, review_revision
       ) VALUES (
         @id, @language, @hanzi, @pinyin, @translation, @createdAt,
         @reviewsCount, @intervalDays, @easeFactor, @dueDate, @lastReviewedAt,
-        @phase, @lapses, @stepIndex
+        @phase, @lapses, @stepIndex, @reviewRevision
       )
     `);
 
@@ -284,11 +272,11 @@ function writeStudyData(connection, data, options = {}) {
       INSERT INTO grammar (
         id, language, title, explanation, example, created_at,
         reviews_count, interval_days, ease_factor, due_date, last_reviewed_at,
-        phase, lapses, step_index
+        phase, lapses, step_index, review_revision
       ) VALUES (
         @id, @language, @title, @explanation, @example, @createdAt,
         @reviewsCount, @intervalDays, @easeFactor, @dueDate, @lastReviewedAt,
-        @phase, @lapses, @stepIndex
+        @phase, @lapses, @stepIndex, @reviewRevision
       )
     `);
 
@@ -296,11 +284,11 @@ function writeStudyData(connection, data, options = {}) {
       INSERT INTO phrases (
         id, language, chinese, pinyin, translation, created_at,
         reviews_count, interval_days, ease_factor, due_date, last_reviewed_at,
-        phase, lapses, step_index
+        phase, lapses, step_index, review_revision
       ) VALUES (
         @id, @language, @chinese, @pinyin, @translation, @createdAt,
         @reviewsCount, @intervalDays, @easeFactor, @dueDate, @lastReviewedAt,
-        @phase, @lapses, @stepIndex
+        @phase, @lapses, @stepIndex, @reviewRevision
       )
     `);
 
@@ -339,7 +327,7 @@ function readStudyData(connection, options = {}) {
         last_reviewed_at AS lastReviewedAt,
         phase,
         lapses,
-        step_index AS stepIndex
+        step_index AS stepIndex, review_revision AS reviewRevision
       FROM words
       WHERE language = ?
       ORDER BY datetime(created_at) DESC, id DESC
@@ -362,7 +350,7 @@ function readStudyData(connection, options = {}) {
         last_reviewed_at AS lastReviewedAt,
         phase,
         lapses,
-        step_index AS stepIndex
+        step_index AS stepIndex, review_revision AS reviewRevision
       FROM grammar
       WHERE language = ?
       ORDER BY datetime(created_at) DESC, id DESC
@@ -385,7 +373,7 @@ function readStudyData(connection, options = {}) {
         last_reviewed_at AS lastReviewedAt,
         phase,
         lapses,
-        step_index AS stepIndex
+        step_index AS stepIndex, review_revision AS reviewRevision
       FROM phrases
       WHERE language = ?
       ORDER BY datetime(created_at) DESC, id DESC
@@ -532,7 +520,7 @@ function saveStudyTextTranslation(connection, input, options = {}) {
         ease_factor AS easeFactor,
         due_date AS dueDate,
         last_reviewed_at AS lastReviewedAt,
-        phase, lapses, step_index AS stepIndex
+        phase, lapses, step_index AS stepIndex, review_revision AS reviewRevision
       FROM words
       WHERE language = ? AND hanzi = ? AND pinyin = ? AND translation = ?
       ORDER BY datetime(created_at) ASC, id ASC
@@ -547,15 +535,16 @@ function saveStudyTextTranslation(connection, input, options = {}) {
       };
     }
 
+    ensureItemCapacity(connection, options.account, 1);
     connection.prepare(`
       INSERT INTO words (
         id, language, hanzi, pinyin, translation, created_at,
         reviews_count, interval_days, ease_factor, due_date, last_reviewed_at,
-        phase, lapses, step_index
+        phase, lapses, step_index, review_revision
       ) VALUES (
         @id, @language, @hanzi, @pinyin, @translation, @createdAt,
         @reviewsCount, @intervalDays, @easeFactor, @dueDate, @lastReviewedAt,
-        @phase, @lapses, @stepIndex
+        @phase, @lapses, @stepIndex, @reviewRevision
       )
     `).run(word);
 
@@ -565,13 +554,83 @@ function saveStudyTextTranslation(connection, input, options = {}) {
   return saveTranslation();
 }
 
-const globalForDatabase = globalThis;
+export function ensureItemCapacity(connection, account, added) {
+  if (account.plan === "pro" || added <= 0) return;
+  const { count } = connection.prepare(`
+    SELECT (SELECT count(*) FROM words) + (SELECT count(*) FROM phrases)
+      + (SELECT count(*) FROM grammar) + (SELECT count(*) FROM study_texts) AS count
+  `).get();
+  if (count + added > FREE_ITEMS) throw new RequestError(409, "Você atingiu o limite de itens do plano Free.");
+}
 
-export const db = globalForDatabase.__gengoDb ?? createConnection();
-globalForDatabase.__gengoDb = db;
+const editableFields = {
+  words: ["hanzi", "pinyin", "translation"],
+  phrases: ["chinese", "pinyin", "translation"],
+  grammar: ["title", "explanation", "example"],
+};
+
+export function applyStudyChanges(connection, account, language, changes) {
+  if (!Array.isArray(changes) || changes.length > 250) throw new RequestError(400, "Alterações inválidas.");
+  return connection.transaction(() => {
+    const data = readStudyData(connection, { language });
+    const before = data.words.length + data.phrases.length + data.grammar.length;
+    for (const change of changes) {
+      const { section, id, values } = change || {};
+      if (!SRS_TIMESTAMP_TABLES.includes(section) || typeof id !== "string" || id.length > 128 || !id) {
+        throw new RequestError(400, "Item de estudo inválido.");
+      }
+      const index = data[section].findIndex((item) => item.id === id);
+      if (values === null) {
+        if (index >= 0) data[section].splice(index, 1);
+        continue;
+      }
+      if (editableFields[section].some((key) => typeof values?.[key] !== "string" || values[key].length > 10000)) {
+        throw new RequestError(400, "Preencha os campos do item de estudo.");
+      }
+      const fields = Object.fromEntries(editableFields[section].map((key) => [key, values[key]]));
+      if (index < 0) data[section].unshift({ ...fields, id, language });
+      else data[section][index] = { ...data[section][index], ...fields };
+    }
+    const after = data.words.length + data.phrases.length + data.grammar.length;
+    ensureItemCapacity(connection, account, after - before);
+    return writeStudyData(connection, data, { language });
+  }).immediate();
+}
+
+export function recordReview(connection, language, input) {
+  const { section, id, difficulty, eventId, reviewRevision } = input || {};
+  if (!SRS_TIMESTAMP_TABLES.includes(section) || !["again", "hard", "good", "easy"].includes(difficulty)
+      || typeof id !== "string" || id.length > 128 || typeof eventId !== "string" || !/^[a-f0-9-]{36}$/.test(eventId)
+      || !Number.isInteger(reviewRevision) || reviewRevision < 0) {
+    throw new RequestError(400, "Avaliação inválida.");
+  }
+  return connection.transaction(() => {
+    const previous = connection.prepare("SELECT * FROM review_events WHERE id = ?").get(eventId);
+    if (previous && (previous.item_id !== id || previous.language !== language || previous.section !== section || previous.difficulty !== difficulty)) {
+      throw new RequestError(409, "Identificador de revisão já usado.");
+    }
+    const item = connection.prepare(`
+      SELECT id, language, reviews_count AS reviewsCount, interval_days AS intervalDays,
+        ease_factor AS easeFactor, due_date AS dueDate, last_reviewed_at AS lastReviewedAt,
+        phase, lapses, step_index AS stepIndex, review_revision AS reviewRevision
+      FROM ${section} WHERE id = ? AND language = ?
+    `).get(id, language);
+    if (previous) return item || null;
+    if (!item) throw new RequestError(404, "Cartão não encontrado.");
+    if (item.reviewRevision !== reviewRevision) throw new RequestError(409, "Este cartão mudou em outra sessão. Reabra a revisão.");
+    const saved = { ...scheduleReviewItem(item, difficulty), reviewRevision: item.reviewRevision + 1 };
+    connection.prepare(`
+      UPDATE ${section} SET reviews_count = @reviewsCount, interval_days = @intervalDays,
+        ease_factor = @easeFactor, due_date = @dueDate, last_reviewed_at = @lastReviewedAt,
+        phase = @phase, lapses = @lapses, step_index = @stepIndex, review_revision = @reviewRevision
+      WHERE id = @id AND language = @language
+    `).run(saved);
+    connection.prepare("INSERT INTO review_events VALUES (?, ?, ?, ?, ?)").run(eventId, section, id, difficulty, language);
+    return saved;
+  }).immediate();
+}
 
 export {
-  DATABASE_PATH,
   deleteStudyText,
   readStudyData,
   readStudyText,

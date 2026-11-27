@@ -1,3 +1,4 @@
+import { protectedRoute } from "@/lib/accounts";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -280,7 +281,7 @@ function searchEntries(entries, query, limit) {
     }));
 }
 
-export async function GET(request) {
+async function searchDictionary(request) {
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("q") || "";
@@ -320,3 +321,5 @@ export async function GET(request) {
     );
   }
 }
+
+export const GET = protectedRoute(searchDictionary);

@@ -1,3 +1,4 @@
+import { protectedRoute } from "@/lib/accounts";
 import { gunzipSync } from "node:zlib";
 import { NextResponse } from "next/server";
 import {
@@ -684,7 +685,7 @@ function buildSuccessPayload({ query, limit, results, cache, usedWiktionary = fa
   };
 }
 
-export async function GET(request) {
+async function handleSearch(request) {
   const requestUrl = new URL(request.url);
   const query = requestUrl.searchParams.get("q") || "";
   const shouldWarm = requestUrl.searchParams.get("warm") === "1";
@@ -726,3 +727,5 @@ export async function GET(request) {
     );
   }
 }
+
+export const GET = protectedRoute(handleSearch);

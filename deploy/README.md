@@ -13,6 +13,12 @@ O [workflow CI/CD](../.github/workflows/ci.yml) roda lint, testes e build. Após
 
 O servidor baixa o commit para um diretório novo, instala as dependências e compila com um banco temporário. Antes de trocar a versão ativa, a VPS copia o `.env.production` compartilhado e faz um backup consistente do SQLite em `shared/backups/`.
 
-Por fim, o script aponta `current` para a nova release e reinicia o processo `gengo` no PM2. Se a página inicial ou as consultas de estudo falharem, ele religa a versão anterior e sinaliza erro no GitHub Actions. Os backups e as releases são mantidos na VPS.
+Por fim, o script aponta `current` para a nova release e reinicia o processo `gengo` no PM2. O teste exige HTTP 200 na Home e 401 nas APIs privadas sem sessão. Se o teste falhar, o script religa a versão anterior. Os backups e as releases ficam na VPS.
 
 Mudanças no script de deploy devem ser revisadas e reinstaladas pelo administrador da VPS. O workflow usa a cópia instalada no servidor.
+
+## Conta proprietária e TLS
+
+Na primeira publicação com contas, o script reserva uma cópia do banco legado em `shared/data/users/owner.sqlite3`. O legado permanece disponível para recuperação. `GENGO_OWNER_EMAIL` reserva o endereço do administrador, e `GENGO_OWNER_SETUP_HASH` recebe o SHA-256 de um código aleatório mantido na VPS. O proprietário escolhe a senha em `/cadastro?ativar=1` e informa o código. O código deixa de servir para cadastro assim que a conta é criada.
+
+Aponte o DNS do subdomínio para a VPS. Use [gengo-http.conf](nginx/gengo-http.conf) para o desafio ACME e o redirecionamento, e [gengo-https.conf](nginx/gengo-https.conf) depois de emitir o certificado. Defina a origem HTTPS em `GENGO_ORIGIN` e mantenha o Next.js escutando apenas em `127.0.0.1`.

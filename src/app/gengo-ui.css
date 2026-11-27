@@ -1,0 +1,239 @@
+:root {
+  --gengo-bg: #f7f7f2;
+  --gengo-paper: #fff;
+  --gengo-text: #192823;
+  --gengo-green: #17634f;
+  --gengo-line: #dce3dd;
+  --gengo-tint: #e8f3ed;
+}
+.gengo-public, .account-page, .study-page {
+  background: var(--gengo-bg);
+  color: var(--gengo-text);
+  font-family: Geist, "Segoe UI", "Noto Sans", sans-serif;
+  min-height: 100vh;
+}
+.gengo-logo {
+  color: var(--gengo-text);
+  font-weight: 750;
+  font-size: 1.55rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.gengo-primary, .gengo-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .65rem 1.1rem;
+  border: 1px solid var(--gengo-line);
+  border-radius: 10px;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+.gengo-primary {
+  background: var(--gengo-green);
+  border-color: var(--gengo-green);
+  color: white;
+}
+.gengo-secondary { background: white; color: var(--gengo-text); }
+.gengo-primary:hover { background: #104b3c; }
+.gengo-secondary:hover { background: var(--gengo-tint); }
+.gengo-primary:disabled, .gengo-secondary:disabled { opacity: .6; cursor: not-allowed; }
+.gengo-public :focus-visible, .account-page :focus-visible, .study-page :focus-visible {
+  outline: 2px solid var(--gengo-green);
+  outline-offset: 4px;
+}
+.public-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem clamp(1rem, 5vw, 4rem);
+  border-bottom: 1px solid var(--gengo-line);
+  background: var(--gengo-paper);
+}
+.public-hero { text-align: center; padding: clamp(2rem, 7vw, 5rem) 1rem 2.25rem; }
+.public-hero h1 { font-size: clamp(2rem, 5vw, 4.25rem); line-height: 1.08; font-weight: 750; margin: 0 auto; }
+.public-hero > p { color: #475951; margin: .9rem 0 1.5rem; }
+.public-hero > a { min-width: min(100%, 14rem); }
+.public-sample {
+  display: grid;
+  margin: 2rem auto 0;
+  width: min(100%, 17rem);
+  background: white;
+  border: 1px solid var(--gengo-line);
+  border-radius: 12px;
+  overflow: hidden;
+  padding-bottom: .8rem;
+}
+.public-sample strong { background: var(--gengo-tint); padding: .75rem; font-size: 1.85rem; }
+.public-sample span:first-of-type { margin-top: .65rem; }
+.public-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  max-width: 54rem;
+  padding: 0 1rem 2rem;
+  margin: auto;
+}
+.public-plans article, .account-panel {
+  background: white;
+  border: 1px solid var(--gengo-line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.public-plans h2 { background: var(--gengo-tint); padding: .65rem 1rem; font-size: 1.25rem; font-weight: 700; }
+.public-plans p { padding: 1rem; }
+.account-page { display: grid; place-items: center; padding: 1rem; }
+.account-panel { width: min(100%, 27rem); display: grid; gap: 1rem; padding: clamp(1rem, 5vw, 2rem); }
+.account-panel h1 { font-size: 2rem; font-weight: 750; }
+.account-panel label, .account-panel small { display: block; }
+.account-panel label { font-weight: 600; }
+.account-panel input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--gengo-line);
+  border-radius: 9px;
+  padding: .55rem .75rem;
+  margin-top: .35rem;
+}
+.account-panel small { margin-top: .35rem; color: #475951; font-weight: 400; }
+.password-input { display: flex; align-items: center; gap: .5rem; }
+.password-input button { flex: none; color: var(--gengo-green); font-size: .9rem; min-height: 44px; }
+.account-switch { text-align: center; color: var(--gengo-green); text-decoration: underline; }
+.account-error { color: #a42833; }
+
+.study-page :is(.study-shell, .study-main, .study-sidebar, .study-content) { min-width: 0; }
+.study-page .study-shell {
+  margin: 0;
+  max-width: none;
+  width: 100%;
+  padding: 0;
+  gap: 0;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+}
+.study-page .study-sidebar {
+  position: sticky;
+  top: 0;
+  border: 0;
+  border-right: 1px solid var(--gengo-line);
+  border-radius: 0;
+  box-shadow: none;
+  background: white;
+  min-height: 100vh;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 1.2rem;
+}
+.study-page .study-tabs { display: grid; gap: .24rem; margin: 0; }
+.study-page .study-tabs .tab-btn {
+  display: block;
+  text-align: left;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--gengo-text);
+  padding: .6rem .7rem;
+}
+.study-page .study-tabs .tab-btn:hover, .study-page .study-tabs .tab-btn-active {
+  background: var(--gengo-tint);
+  color: var(--gengo-green);
+  font-weight: 700;
+}
+.study-account {
+  display: grid;
+  gap: .45rem;
+  font-size: .82rem;
+  padding-top: .8rem;
+  margin-top: auto;
+  border-top: 1px solid var(--gengo-line);
+}
+.study-account button { text-align: left; color: var(--gengo-green); min-height: 38px; }
+.study-mobile-bar { display: none; }
+.study-page .study-main {
+  width: 100%;
+  max-width: 76rem;
+  padding: clamp(1rem, 4vw, 3rem);
+  gap: 1.2rem;
+  margin: 0 auto;
+}
+.gengo-study-header { display: flex; gap: .8rem; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.gengo-study-header h1 { font-size: clamp(1.75rem, 4vw, 2.6rem); line-height: 1.12; font-weight: 750; }
+.language-switch { display: inline-flex; border: 1px solid var(--gengo-line); background: white; border-radius: 10px; padding: 3px; }
+.language-switch a { display: flex; align-items: center; padding: .5rem .72rem; border-radius: 7px; min-height: 38px; }
+.language-switch a[aria-current] { color: white; background: var(--gengo-green); }
+.study-status { margin: 0; font-size: .9rem; }
+.gengo-dashboard, .gengo-review { display: grid; gap: 1rem; max-width: 53rem; }
+.gengo-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.gengo-metrics > div, .gengo-today, .gengo-review-card, .review-notice {
+  background: white;
+  border: 1px solid var(--gengo-line);
+  border-radius: 12px;
+}
+.gengo-metrics > div { display: grid; padding: 1rem; }
+.gengo-metrics strong { font-size: 2rem; line-height: 1.2; }
+.gengo-today { overflow: hidden; }
+.gengo-today h2 { background: var(--gengo-tint); font-size: 1.05rem; font-weight: 700; padding: .7rem 1rem; }
+.gengo-today p, .gengo-today li { padding: .65rem 1rem; }
+.gengo-today li + li { border-top: 1px solid var(--gengo-line); }
+.gengo-review-progress { display: flex; gap: .5rem; justify-content: space-between; }
+.gengo-review-progress span { color: #475951; font-size: .9rem; }
+.gengo-review progress { appearance: none; width: 100%; height: .55rem; border: 0; border-radius: 99px; overflow: hidden; background: var(--gengo-tint); }
+.gengo-review progress::-webkit-progress-bar { background: var(--gengo-tint); }
+.gengo-review progress::-webkit-progress-value { background: var(--gengo-green); }
+.gengo-review progress::-moz-progress-bar { background: var(--gengo-green); }
+.gengo-review-card { display: grid; place-content: center; text-align: center; gap: .65rem; min-height: 16rem; padding: 1rem; overflow-wrap: anywhere; }
+.gengo-review-card strong { font-size: clamp(1.4rem, 7vw, 2.75rem); line-height: 1.22; }
+.gengo-review-card span { color: #475951; }
+.gengo-review-card p { font-size: 1.18rem; }
+.gengo-review-card hr { width: min(15rem, 100%); justify-self: center; border-color: var(--gengo-line); }
+.gengo-review-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
+.gengo-review-actions button { flex-direction: column; text-align: center; }
+.gengo-review-actions small { display: block; font-size: .73rem; font-weight: 450; }
+.review-notice { padding: .7rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; }
+.study-page .study-content :is(.panel-card, .section-card, .item-card, .songs-workspace) {
+  border-color: var(--gengo-line);
+  box-shadow: none;
+  border-radius: 12px;
+}
+.study-page .study-content :is(.btn-primary, .song-new-button) {
+  background: var(--gengo-green);
+  color: white;
+  border-color: var(--gengo-green);
+  box-shadow: none;
+}
+.study-page .study-content .btn-ghost {
+  background: white;
+  border-color: var(--gengo-line);
+  color: var(--gengo-text);
+  box-shadow: none;
+}
+.study-page .study-content :is(.form-field input, .form-field textarea, .form-field select) {
+  background: white;
+  border-color: var(--gengo-line);
+}
+@media (max-width: 760px) {
+  .public-plans { grid-template-columns: 1fr; }
+  .study-page .study-shell { display: block; }
+  .study-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background: white;
+    border-bottom: 1px solid var(--gengo-line);
+    height: 58px;
+  }
+  .study-mobile-bar button { position: absolute; left: .65rem; width: 44px; height: 44px; font-size: 1.2rem; }
+  .study-page .study-sidebar { display: none; position: static; min-height: auto; border-right: 0; border-bottom: 1px solid var(--gengo-line); }
+  .study-page .study-sidebar.menu-open { display: flex; }
+  .study-desktop-logo { display: none; }
+  .gengo-review-actions { grid-template-columns: repeat(2, 1fr); }
+  .gengo-review-card { min-height: 13rem; }
+}

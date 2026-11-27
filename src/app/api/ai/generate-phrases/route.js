@@ -1,4 +1,5 @@
-import { db, readStudyData } from "@/lib/db";
+import { protectedRoute, reserveAiRequest, routeError } from "@/lib/accounts";
+import { readStudyData, withStudyDatabase } from "@/lib/db";
 import { generateForUncoveredWords, generatePhrases } from "@/lib/ai-service";
 import { computeWordCoverage } from "@/lib/study-utils";
 
@@ -58,7 +59,7 @@ function validateBody(body) {
   return errors;
 }
 
-export async function POST(request) {
+export const POST = protectedRoute(async (request, account) => {
   try {
     const body = await request.json();
     console.log("[api/generate-phrases] request received", {
@@ -98,6 +99,7 @@ export async function POST(request) {
         wordsCount: body.words.length,
       });
 
+      reserveAiRequest(account);
       const result = await generatePhrases({
         language,
         words: body.words,
@@ -108,7 +110,7 @@ export async function POST(request) {
       results = result.results;
       usage = result.usage;
     } else {
-      const data = readStudyData(db, { language });
+      const data = withStudyDatabase(account, (db) => readStudyData(db, { language }));
       const coverage = computeWordCoverage(data.words, data.phrases, language);
       const uncovered = coverage.uncoveredWords.slice(0, MAX_WORDS);
 
@@ -137,6 +139,7 @@ export async function POST(request) {
         translation: word.translation,
       }));
 
+      reserveAiRequest(account);
       const result = await generateForUncoveredWords({
         language,
         uncoveredWords: uncoveredForLLM,
@@ -158,20 +161,6 @@ export async function POST(request) {
 
     return Response.json({ ok: true, results, usage });
   } catch (error) {
-    const message =
-      error.name === "AbortError"
-        ? "Timeout: IA demorou para responder"
-        : "Falha ao gerar frases";
-
-    console.error("[api/generate-phrases] generation failed", {
-      name: error?.name,
-      message: error?.message,
-      stack: error?.stack,
-    });
-
-    return Response.json(
-      { ok: false, message, detail: String(error) },
-      { status: 500 }
-    );
+    return routeError(error);
   }
-}
+});

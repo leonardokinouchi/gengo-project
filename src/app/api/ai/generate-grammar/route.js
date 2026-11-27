@@ -1,3 +1,4 @@
+import { protectedRoute, reserveAiRequest, routeError } from "@/lib/accounts";
 import { generateGrammar } from "@/lib/ai-service";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +52,7 @@ function validateBody(body) {
   return errors;
 }
 
-export async function POST(request) {
+export const POST = protectedRoute(async (request, account) => {
   try {
     const body = await request.json();
     console.log("[api/generate-grammar] request received", {
@@ -89,6 +90,7 @@ export async function POST(request) {
       mode: topics?.length ? "explicit-topics" : "auto-discovery",
     });
 
+    reserveAiRequest(account);
     const result = await generateGrammar({
       language,
       topics,
@@ -109,20 +111,6 @@ export async function POST(request) {
       usage: result.usage,
     });
   } catch (error) {
-    const message =
-      error.name === "AbortError"
-        ? "Timeout: IA demorou para responder"
-        : "Falha ao gerar gramatica";
-
-    console.error("[api/generate-grammar] generation failed", {
-      name: error?.name,
-      message: error?.message,
-      stack: error?.stack,
-    });
-
-    return Response.json(
-      { ok: false, message, detail: String(error) },
-      { status: 500 }
-    );
+    return routeError(error);
   }
-}
+});

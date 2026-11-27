@@ -1,12 +1,11 @@
 import "./globals.css";
+import "./gengo-ui.css";
 import Script from "next/script";
 
 export const viewport = {
   themeColor: "#123c35",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 export const metadata = {

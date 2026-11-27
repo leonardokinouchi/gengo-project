@@ -214,13 +214,13 @@ export function scheduleReviewItem(item, difficulty) {
 export function reviewDifficultyLabel(difficulty) {
   switch (difficulty) {
     case "again":
-      return "De novo";
+      return "Rever agora";
     case "hard":
-      return "Dificil";
+      return "Difícil";
     case "good":
-      return "Normal";
+      return "Bom";
     case "easy":
-      return "Facil";
+      return "Fácil";
     default:
       return difficulty;
   }
