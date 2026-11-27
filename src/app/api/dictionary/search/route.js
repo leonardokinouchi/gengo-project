@@ -1,4 +1,6 @@
-import { protectedRoute } from "@/lib/accounts";
+import path from "node:path";
+import { DATA_DIRECTORY, protectedRoute } from "@/lib/accounts";
+import { cachedDictionaryQuery, createDictionaryLoader } from "@/lib/dictionary-cache.mjs";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -8,16 +10,9 @@ const DICTIONARY_URLS = [
   "https://raw.githubusercontent.com/ekg/chinese-dictionary/master/cedict_ts.u8",
 ];
 
-const CACHE_TTL_MS = 1000 * 60 * 60 * 12;
 const DEFAULT_SEARCH_LIMIT = 50;
 const MAX_SEARCH_LIMIT = 100;
 
-const dictionaryCache = {
-  loadedAt: 0,
-  source: null,
-  entries: [],
-  loadingPromise: null,
-};
 
 function normalizeText(value) {
   return value
@@ -110,66 +105,22 @@ function parseCedict(rawText) {
   return entries;
 }
 
-async function fetchDictionaryText(url) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`Falha ao buscar dicionario em ${url}`);
-    }
-    return await response.text();
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function loadDictionary() {
-  const stillValid =
-    dictionaryCache.entries.length > 0 &&
-    Date.now() - dictionaryCache.loadedAt < CACHE_TTL_MS;
-
-  if (stillValid) {
-    return dictionaryCache;
-  }
-
-  if (dictionaryCache.loadingPromise) {
-    await dictionaryCache.loadingPromise;
-    return dictionaryCache;
-  }
-
-  dictionaryCache.loadingPromise = (async () => {
-    let lastError = null;
-
-    for (const url of DICTIONARY_URLS) {
-      try {
-        const rawText = await fetchDictionaryText(url);
-        const entries = parseCedict(rawText);
-
-        if (entries.length === 0) {
-          throw new Error(`Dicionario vazio em ${url}`);
-        }
-
-        dictionaryCache.entries = entries;
-        dictionaryCache.loadedAt = Date.now();
-        dictionaryCache.source = url;
-        return;
-      } catch (error) {
-        lastError = error;
+const loadDictionary = createDictionaryLoader({
+  directory: path.join(DATA_DIRECTORY, "dictionaries"),
+  filename: "cedict_ts.u8",
+  urls: DICTIONARY_URLS,
+  parse(buffer) {
+    const entries = parseCedict(buffer.toString("utf8"));
+    const pinyinIndex = new Map();
+    for (const entry of entries) {
+      for (const syllable of new Set(entry.pinyinSyllables)) {
+        if (!pinyinIndex.has(syllable)) pinyinIndex.set(syllable, []);
+        pinyinIndex.get(syllable).push(entry);
       }
     }
-
-    throw lastError || new Error("Nao foi possivel carregar o dicionario publico.");
-  })();
-
-  try {
-    await dictionaryCache.loadingPromise;
-  } finally {
-    dictionaryCache.loadingPromise = null;
-  }
-
-  return dictionaryCache;
-}
+    return { entries, pinyinIndex };
+  },
+});
 
 function scoreEntry(entry, query, queryNormalized) {
   const hanziExact = entry.simplified === query || entry.traditional === query;
@@ -234,7 +185,7 @@ function containsExactSyllableSequenceWithTone(entrySyllables, querySyllables) {
   return false;
 }
 
-function searchEntries(entries, query, limit) {
+function searchEntries(dictionary, query, limit) {
   const safeQuery = String(query || "").trim();
   if (!safeQuery) return [];
   const queryNormalized = normalizeText(safeQuery);
@@ -243,8 +194,12 @@ function searchEntries(entries, query, limit) {
   const queryPinyinSyllablesWithTone = parsePinyinSequenceWithTone(safeQuery);
   const queryHasTone = /[1-5]/.test(safeQuery);
 
+  const firstSyllable = queryHasTone ? queryPinyinSyllablesWithTone[0]?.base : queryPinyinSyllables[0];
+  const candidates = isLatinQuery && queryPinyinSyllables.length > 0
+    ? dictionary.pinyinIndex.get(firstSyllable) || []
+    : dictionary.entries;
   const matches = [];
-  for (const entry of entries) {
+  for (const entry of candidates) {
     if (isLatinQuery && queryPinyinSyllables.length > 0) {
       const hasExactPinyin = queryHasTone
         ? containsExactSyllableSequenceWithTone(
@@ -296,7 +251,7 @@ async function searchDictionary(request) {
     }
 
     const cache = await loadDictionary();
-    const results = searchEntries(cache.entries, query, limit);
+    const results = cachedDictionaryQuery(cache, query.trim(), limit, () => searchEntries(cache, query, limit));
 
     return NextResponse.json({
       ok: true,

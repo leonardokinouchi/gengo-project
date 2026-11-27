@@ -80,10 +80,16 @@ export default function GrammarGeneratorPanel({
   async function applyGeneratedGrammar() {
     if (generatedResults.length === 0) return;
 
-    await onApplyGeneratedGrammar(generatedResults);
-    setGeneratedResults([]);
-    setUsage(null);
-    setMessage("Pontos de gramatica adicionados na lista atual.");
+    setError("");
+    setMessage("");
+    try {
+      await onApplyGeneratedGrammar(generatedResults);
+      setGeneratedResults([]);
+      setUsage(null);
+      setMessage("Pontos de gramática adicionados na lista atual.");
+    } catch (error) {
+      setError(error.message);
+    }
   }
 
   return (

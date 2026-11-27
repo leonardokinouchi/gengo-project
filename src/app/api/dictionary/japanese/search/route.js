@@ -1,5 +1,8 @@
-import { protectedRoute } from "@/lib/accounts";
-import { gunzipSync } from "node:zlib";
+import path from "node:path";
+import { DATA_DIRECTORY, protectedRoute } from "@/lib/accounts";
+import { cachedDictionaryQuery, createDictionaryLoader } from "@/lib/dictionary-cache.mjs";
+import { promisify } from "node:util";
+import { gunzip } from "node:zlib";
 import { NextResponse } from "next/server";
 import {
   deinflectJapanese,
@@ -14,7 +17,6 @@ export const dynamic = "force-dynamic";
 
 const DICTIONARY_URLS = ["https://www.edrdg.org/pub/Nihongo/JMdict_e.gz"];
 
-const CACHE_TTL_MS = 1000 * 60 * 60 * 12;
 const DEFAULT_SEARCH_LIMIT = 50;
 const MAX_SEARCH_LIMIT = 100;
 
@@ -26,13 +28,6 @@ const XML_ENTITY_MAP = {
   "&apos;": "'",
 };
 
-const dictionaryCache = {
-  loadedAt: 0,
-  source: null,
-  entries: [],
-  exactIndex: new Map(),
-  loadingPromise: null,
-};
 
 function normalizeText(value) {
   return String(value || "")
@@ -355,74 +350,26 @@ function buildExactIndex(entries) {
   return index;
 }
 
-async function fetchDictionaryBuffer(url) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      throw new Error(`Falha ao buscar dicionario em ${url}`);
-    }
-
-    return Buffer.from(await response.arrayBuffer());
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function loadDictionary() {
-  const stillValid =
-    dictionaryCache.entries.length > 0 &&
-    Date.now() - dictionaryCache.loadedAt < CACHE_TTL_MS;
-
-  if (stillValid) {
-    return dictionaryCache;
-  }
-
-  if (dictionaryCache.loadingPromise) {
-    await dictionaryCache.loadingPromise;
-    return dictionaryCache;
-  }
-
-  dictionaryCache.loadingPromise = (async () => {
-    let lastError = null;
-
-    for (const url of DICTIONARY_URLS) {
-      try {
-        const compressedBuffer = await fetchDictionaryBuffer(url);
-        const xmlText = gunzipSync(compressedBuffer).toString("utf8");
-        const entries = parseJmdict(xmlText);
-
-        if (entries.length === 0) {
-          throw new Error(`Dicionario vazio em ${url}`);
-        }
-
-        dictionaryCache.entries = entries;
-        dictionaryCache.exactIndex = buildExactIndex(entries);
-        dictionaryCache.loadedAt = Date.now();
-        dictionaryCache.source = url;
-        return;
-      } catch (error) {
-        lastError = error;
+const decompress = promisify(gunzip);
+const loadDictionary = createDictionaryLoader({
+  directory: path.join(DATA_DIRECTORY, "dictionaries"),
+  filename: "JMdict_e.gz",
+  urls: DICTIONARY_URLS,
+  async parse(buffer) {
+    const entries = parseJmdict((await decompress(buffer)).toString("utf8"));
+    const prefixIndex = new Map();
+    for (const entry of entries) {
+      const initials = new Set([
+        ...entry.kanjiVariants, ...entry.normalizedKanaVariants, ...entry.normalizedRomajiVariants,
+      ].map((value) => value[0]));
+      for (const initial of initials) {
+        if (!prefixIndex.has(initial)) prefixIndex.set(initial, []);
+        prefixIndex.get(initial).push(entry);
       }
     }
-
-    throw lastError || new Error("Nao foi possivel carregar o dicionario japones publico.");
-  })();
-
-  try {
-    await dictionaryCache.loadingPromise;
-  } finally {
-    dictionaryCache.loadingPromise = null;
-  }
-
-  return dictionaryCache;
-}
+    return { entries, exactIndex: buildExactIndex(entries), prefixIndex };
+  },
+});
 
 function scoreEntry(entry, query, normalizedText, normalizedKana, normalizedRomaji) {
   const hasExactKanji = entry.kanjiVariants.includes(query);
@@ -455,19 +402,29 @@ function scoreEntry(entry, query, normalizedText, normalizedKana, normalizedRoma
   return 99;
 }
 
-function searchEntries(entries, query, limit) {
+function searchEntries(dictionary, query, limit) {
   const safeQuery = String(query || "").trim();
   if (!safeQuery) return [];
 
   const normalizedText = normalizeText(safeQuery);
   const normalizedKana = normalizeKana(safeQuery);
   const normalizedRomaji = normalizedText.replace(/[^a-z\s-]/g, "");
-  const matches = [];
+  const prefixes = new Set();
+  for (const initial of new Set([safeQuery[0], normalizedKana[0], normalizedRomaji[0]])) {
+    for (const entry of dictionary.prefixIndex.get(initial) || []) prefixes.add(entry);
+  }
 
-  for (const entry of entries) {
+  let matches = [];
+  for (const entry of prefixes) {
     const score = scoreEntry(entry, safeQuery, normalizedText, normalizedKana, normalizedRomaji);
-    if (score === 99) continue;
-    matches.push({ entry, score });
+    if (score <= 4) matches.push({ entry, score });
+  }
+  if (matches.length < limit) {
+    matches = [];
+    for (const entry of dictionary.entries) {
+      const score = scoreEntry(entry, safeQuery, normalizedText, normalizedKana, normalizedRomaji);
+      if (score < 99) matches.push({ entry, score });
+    }
   }
 
   return matches
@@ -547,12 +504,12 @@ function searchDictionary(cache, query, limit) {
         confidence: "exact",
       })
     );
-    const suggestions = searchEntries(cache.entries, safeQuery, limit);
+    const suggestions = searchEntries(cache, safeQuery, limit);
     return keepFirstResultPerSequence([...literalResults, ...suggestions]).slice(0, limit);
   }
 
   if (/[^\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]/u.test(safeQuery)) {
-    return searchEntries(cache.entries, safeQuery, limit);
+    return searchEntries(cache, safeQuery, limit);
   }
 
   const matches = [];
@@ -563,7 +520,7 @@ function searchDictionary(cache, query, limit) {
     }
   }
 
-  if (matches.length === 0) return searchEntries(cache.entries, safeQuery, limit);
+  if (matches.length === 0) return searchEntries(cache, safeQuery, limit);
 
   const unique = new Map();
   for (const match of matches) {
@@ -648,7 +605,7 @@ function hasSelectableMatch(results, query) {
 
 async function searchDictionaryWithFallback(cache, query, limit) {
   const results = searchDictionary(cache, query, limit);
-  if (hasSelectableMatch(results, query)) {
+  if (hasSelectableMatch(results, query) || !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(query)) {
     return { results, usedWiktionary: false };
   }
 
@@ -703,16 +660,19 @@ async function handleSearch(request) {
           query,
           limit,
           results: [],
-          cache: { source: DICTIONARY_URLS[0], loadedAt: dictionaryCache.loadedAt || null },
+          cache: { source: DICTIONARY_URLS[0], loadedAt: null },
         })
       );
     }
 
     const cache = await loadDictionary();
-    const { results, usedWiktionary } = await searchDictionaryWithFallback(cache, query, limit);
+    const result = query.trim()
+      ? await cachedDictionaryQuery(cache, query.trim(), limit,
+        () => searchDictionaryWithFallback(cache, query.trim(), limit), 5 * 60 * 1000)
+      : { results: [], usedWiktionary: false };
 
     return NextResponse.json(
-      buildSuccessPayload({ query, limit, results, cache, usedWiktionary })
+      buildSuccessPayload({ query, limit, ...result, cache })
     );
   } catch (error) {
     return NextResponse.json(

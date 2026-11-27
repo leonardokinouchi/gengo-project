@@ -895,7 +895,7 @@ body {
   line-height: 2;
 }
 
-.song-reader-header h1 {
+.song-reader-header h2 {
   max-width: 22ch;
   color: var(--ink-strong);
   font-size: clamp(2rem, 5vw, 3.65rem);
@@ -1039,35 +1039,20 @@ body {
   cursor: pointer;
 }
 
-.song-word-translation::after {
-  position: absolute;
-  z-index: 8;
-  bottom: calc(100% + 0.55rem);
-  left: 50%;
-  width: max-content;
-  max-width: min(320px, 75vw);
+.song-translation-tooltip {
+  position: fixed;
+  z-index: 50;
+  overflow: auto;
   padding: 0.6rem 0.72rem;
-  border: 1px solid rgba(255, 222, 165, 0.25);
+  border: 1px solid #35554b;
   border-radius: 0.6rem;
-  background: #3c2117;
-  box-shadow: 0 8px 22px rgba(41, 21, 12, 0.3);
-  color: #fff1d3;
-  content: attr(data-tooltip);
-  font-family: "Palatino Linotype", serif;
-  font-size: 0.74rem;
-  line-height: 1.35;
-  opacity: 0;
+  background: #192823;
+  box-shadow: 0 8px 22px rgba(25, 40, 35, 0.2);
+  color: white;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
   pointer-events: none;
-  text-align: left;
-  transform: translate(-50%, 0.2rem);
-  transition: opacity 130ms ease, transform 130ms ease;
-  white-space: normal;
-}
-
-.song-word-translation:hover::after,
-.song-word-translation:focus::after {
-  opacity: 1;
-  transform: translate(-50%, 0);
 }
 
 .song-notes {

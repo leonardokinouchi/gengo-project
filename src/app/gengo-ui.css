@@ -128,8 +128,8 @@
   justify-content: flex-start;
   gap: 1.2rem;
 }
-.study-page .study-tabs { display: grid; gap: .24rem; margin: 0; }
-.study-page .study-tabs .tab-btn {
+.gengo-study-nav { display: grid; gap: .24rem; margin: 0; }
+.gengo-study-nav .gengo-nav-item {
   display: block;
   text-align: left;
   width: 100%;
@@ -137,13 +137,17 @@
   border: 0;
   box-shadow: none;
   border-radius: 9px;
-  background: transparent;
+  background: var(--gengo-paper);
   color: var(--gengo-text);
   padding: .6rem .7rem;
 }
-.study-page .study-tabs .tab-btn:hover, .study-page .study-tabs .tab-btn-active {
+.gengo-study-nav .gengo-nav-item:hover {
   background: var(--gengo-tint);
-  color: var(--gengo-green);
+  color: var(--gengo-text);
+}
+.gengo-study-nav .gengo-nav-item[aria-current="page"] {
+  background: var(--gengo-green);
+  color: white;
   font-weight: 700;
 }
 .study-account {
@@ -153,9 +157,27 @@
   padding-top: .8rem;
   margin-top: auto;
   border-top: 1px solid var(--gengo-line);
+  color: var(--gengo-text);
 }
 .study-account button { text-align: left; color: var(--gengo-green); min-height: 38px; }
 .study-mobile-bar { display: none; }
+.study-mobile-bar button { color: var(--gengo-text); }
+.gengo-settings {
+  display: grid;
+  gap: 1rem;
+  max-width: 32rem;
+  padding: 1rem;
+  border: 1px solid var(--gengo-line);
+  border-radius: 12px;
+  background: var(--gengo-paper);
+  color: var(--gengo-text);
+}
+.gengo-settings h2 { font-size: 1.05rem; font-weight: 700; }
+.gengo-sound-toggle { display: flex; align-items: center; gap: .65rem; min-height: 44px; cursor: pointer; }
+.gengo-settings input { accent-color: var(--gengo-green); }
+.gengo-volume { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .35rem; }
+.gengo-volume input { grid-column: 1 / -1; width: 100%; min-height: 32px; }
+.gengo-settings button { justify-self: start; }
 .study-page .study-main {
   width: 100%;
   max-width: 76rem;
@@ -218,6 +240,80 @@
   background: white;
   border-color: var(--gengo-line);
 }
+.gengo-dictionary-results {
+  max-height: 16rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--gengo-line);
+  border-radius: 10px;
+  background: var(--gengo-paper);
+  scrollbar-color: #899b92 var(--gengo-bg);
+  scrollbar-width: thin;
+}
+.gengo-dictionary-result {
+  display: grid;
+  gap: .15rem;
+  width: 100%;
+  padding: .7rem .85rem;
+  text-align: left;
+  color: var(--gengo-text);
+  overflow-wrap: anywhere;
+}
+.gengo-dictionary-result + .gengo-dictionary-result { border-top: 1px solid var(--gengo-line); }
+.gengo-dictionary-result:hover, .gengo-dictionary-result:focus-visible { background: var(--gengo-tint); }
+.gengo-dictionary-result:focus-visible { outline-offset: -3px; }
+.gengo-dictionary-result span { color: #475951; font-size: .875rem; }
+.gengo-dictionary-result .gengo-dictionary-reading { color: var(--gengo-green); font-weight: 600; }
+.study-page .songs-workspace { background: var(--gengo-paper); color: var(--gengo-text); }
+.study-page .songs-library {
+  background: var(--gengo-bg);
+  color: var(--gengo-text);
+  border-color: var(--gengo-line);
+}
+.study-page .songs-library-header { flex-wrap: wrap; align-items: center; }
+.study-page .songs-library-header h2 { font-size: 1.05rem; }
+.study-page .songs-library .input-field,
+.study-page .songs-main-panel .input-field {
+  background: var(--gengo-paper);
+  border-color: var(--gengo-line);
+  color: var(--gengo-text);
+}
+.study-page .songs-library .input-field::placeholder { color: #475951; }
+.study-page .songs-list { scrollbar-color: #899b92 transparent; }
+.study-page :is(.content-kind-filters button, .content-kind-picker button, .song-list-item) {
+  color: var(--gengo-text);
+  background: var(--gengo-paper);
+  border-color: var(--gengo-line);
+  min-height: 44px;
+}
+.study-page :is(.content-kind-filters button, .content-kind-picker button, .song-list-item):hover,
+.study-page :is(.content-kind-filters button.active, .content-kind-picker button.active, .song-list-item-active) {
+  background: var(--gengo-tint);
+  color: var(--gengo-green);
+  border-color: #a5c1b3;
+}
+.study-page :is(.song-list-glyph, .song-annotation-count) { background: var(--gengo-tint); color: var(--gengo-green); }
+.study-page :is(.songs-empty, .dictionary-memory-status, .dictionary-memory-ready, .song-byline, .song-meta-row) {
+  color: #475951;
+}
+.study-page .songs-main-panel { background: var(--gengo-paper); color: var(--gengo-text); }
+.study-page :is(.song-editor-heading, .song-reader-header, .song-translation-toolbar, .song-phrase-options, .song-generated-phrases) {
+  border-color: var(--gengo-line);
+}
+.study-page :is(.song-translation-toolbar, .song-phrase-options, .song-generated-phrases, .song-notes) {
+  background: var(--gengo-bg);
+  color: var(--gengo-text);
+  box-shadow: none;
+}
+.study-page :is(.song-lyrics-text, .song-generated-phrase) {
+  background: var(--gengo-paper);
+  color: var(--gengo-text);
+  border-color: var(--gengo-line);
+  box-shadow: none;
+}
+.study-page .song-word-translation { background: var(--gengo-tint); color: var(--gengo-green); }
+.study-page .song-reader-empty { min-height: 15rem; }
+.study-page .song-reader-empty > span { display: none; }
 @media (max-width: 760px) {
   .public-plans { grid-template-columns: 1fr; }
   .study-page .study-shell { display: block; }

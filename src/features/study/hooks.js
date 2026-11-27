@@ -8,6 +8,8 @@ export function useStudyData(language) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saveMessage, setSaveMessage] = useState("");
 
   useEffect(() => {
@@ -15,7 +17,7 @@ export function useStudyData(language) {
 
     async function loadData() {
       setIsLoading(true);
-      setError("");
+      setLoadError("");
 
       try {
         const response = await fetch(`/api/study-data?language=${encodeURIComponent(language)}`, {
@@ -32,7 +34,7 @@ export function useStudyData(language) {
         }
       } catch (loadError) {
         if (isMounted) {
-          setError(String(loadError));
+          setLoadError(loadError.message || "Não foi possível carregar os dados.");
         }
       } finally {
         if (isMounted) {
@@ -46,7 +48,7 @@ export function useStudyData(language) {
     return () => {
       isMounted = false;
     };
-  }, [language]);
+  }, [language, loadAttempt]);
 
   async function persistData(nextData) {
     const changes = ["words", "grammar", "phrases"].flatMap((section) => {
@@ -95,6 +97,8 @@ export function useStudyData(language) {
     isLoading,
     isSaving,
     error,
+    loadError,
+    retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
     saveMessage,
     persistData,
   };
@@ -106,15 +110,18 @@ export function useWordLookup({ activeTab, value, config, setWordForm }) {
   const [wordLookupError, setWordLookupError] = useState("");
   const [dictionaryAttribution, setDictionaryAttribution] = useState("");
   const lookupRequestRef = useRef(0);
+  const skipQueryRef = useRef("");
 
   useEffect(() => {
     const query = value.trim();
     if (!config.dictionary.enabled || activeTab !== "words" || query.length < 1) {
       return undefined;
     }
+    if (skipQueryRef.current === query) return undefined;
 
     const currentRequestId = lookupRequestRef.current + 1;
     lookupRequestRef.current = currentRequestId;
+    const controller = new AbortController();
 
     const timeoutId = window.setTimeout(async () => {
       setIsWordLookupLoading(true);
@@ -123,11 +130,12 @@ export function useWordLookup({ activeTab, value, config, setWordForm }) {
       try {
         const endpoint = config.dictionary.endpoint || "/api/dictionary/search";
         const response = await fetch(
-          `${endpoint}?q=${encodeURIComponent(query)}&limit=50`
+          `${endpoint}?q=${encodeURIComponent(query)}&limit=12`,
+          { signal: controller.signal }
         );
         const payload = await response.json();
 
-        if (lookupRequestRef.current !== currentRequestId) return;
+        if (controller.signal.aborted || lookupRequestRef.current !== currentRequestId) return;
 
         if (!response.ok || !payload.ok) {
           throw new Error(payload.message || "Nao foi possivel consultar o dicionario.");
@@ -152,22 +160,25 @@ export function useWordLookup({ activeTab, value, config, setWordForm }) {
           }));
         }
       } catch (lookupError) {
-        if (lookupRequestRef.current !== currentRequestId) return;
+        if (controller.signal.aborted || lookupRequestRef.current !== currentRequestId) return;
         setWordLookupError(String(lookupError));
         setWordSuggestions([]);
       } finally {
-        if (lookupRequestRef.current === currentRequestId) {
+        if (!controller.signal.aborted && lookupRequestRef.current === currentRequestId) {
           setIsWordLookupLoading(false);
         }
       }
-    }, 350);
+    }, 180);
 
     return () => {
       window.clearTimeout(timeoutId);
+      controller.abort();
     };
   }, [activeTab, config, setWordForm, value]);
 
-  function resetWordLookup() {
+  function resetWordLookup(selected = "") {
+    lookupRequestRef.current += 1;
+    skipQueryRef.current = selected.trim();
     setWordSuggestions([]);
     setWordLookupError("");
     setIsWordLookupLoading(false);

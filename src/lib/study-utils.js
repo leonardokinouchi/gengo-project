@@ -10,6 +10,7 @@ export const STUDY_TABS = [
   { id: "grammar", label: "Gramática", glyph: "文", hint: "Padrões e exemplos" },
   { id: "phrases", label: "Frases", glyph: "句", hint: "Contexto em uso" },
   { id: "texts", label: "Textos", glyph: "本", hint: "Leitura imersiva" },
+  { id: "settings", label: "Configurações", glyph: "⚙", hint: "Preferências de estudo" },
 ];
 
 export const WORD_LIST_LIMIT = 80;

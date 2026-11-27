@@ -45,21 +45,32 @@ export default function LanguageStudyPage({ account, config }) {
   const suggestionSecondaryScriptField = dictionary.secondaryScriptField || "traditional";
   const language = config.languageCode;
   const dictionaryStatus = useDictionaryWarmup(config);
-  const { data, setData, isLoading, isSaving, error, saveMessage, persistData } =
+  const { data, setData, isLoading, isSaving, error, loadError, retryLoad, saveMessage, persistData } =
     useStudyData(language);
   const [activeTab, setActiveTab] = useState("dashboard");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [sound, setSound] = useState(false);
+  const [soundVolume, setSoundVolume] = useState(50);
   const soundContext = useRef(null);
   const [reviewStatus, setReviewStatus] = useState({ pending: 0, error: "" });
   const [hasReviewed, setHasReviewed] = useState(false);
   const outboundReviews = useRef([]);
   const reviewSending = useRef(false);
   const lastClick = useRef("");
+  const reviewFocus = useRef(false);
+  const wordInput = useRef(null);
   const soundKey = "gengo-review-sound:" + account.id;
+  const volumeKey = "gengo-review-volume:" + account.id;
 
   useEffect(() => {
-    queueMicrotask(() => setSound(localStorage.getItem(soundKey) === "on"));
+    queueMicrotask(() => {
+      const storedVolume = localStorage.getItem(volumeKey);
+      setSound(localStorage.getItem(soundKey) === "on");
+      setSoundVolume(storedVolume !== null && /^\d{1,3}$/.test(storedVolume)
+        ? Math.min(100, Number(storedVolume)) : 50);
+    });
     function warn(event) {
       if (!outboundReviews.current.length) return;
       event.preventDefault();
@@ -67,17 +78,17 @@ export default function LanguageStudyPage({ account, config }) {
     }
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [soundKey]);
+  }, [soundKey, volumeKey]);
 
   function feedbackTone() {
-    if (!sound || !window.AudioContext) return;
+    if (!sound || soundVolume === 0 || !window.AudioContext) return;
     try {
       const context = soundContext.current ||= new AudioContext();
       const tone = context.createOscillator();
       const gain = context.createGain();
       tone.frequency.value = 490;
-      gain.gain.setValueAtTime(0.035, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.07 * soundVolume / 100, context.currentTime);
+      gain.gain.linearRampToValueAtTime(0, context.currentTime + 0.12);
       tone.connect(gain).connect(context.destination);
       context.resume().catch(() => {});
       tone.start();
@@ -88,15 +99,20 @@ export default function LanguageStudyPage({ account, config }) {
   }
 
   async function signOut() {
+    setLogoutError("");
+    setIsLoggingOut(true);
     try {
       const response = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "logout" }) });
-      if (response.ok) window.location.assign("/");
+      if (!response.ok) throw new Error("Logout failed");
+      window.location.assign("/");
     } catch {
-      setMenuOpen(true);
+      setLogoutError("Não foi possível sair. Tente novamente.");
+      setIsLoggingOut(false);
     }
   }
 
   const [wordQuery, setWordQuery] = useState("");
+  const [visibleWordCount, setVisibleWordCount] = useState(WORD_LIST_LIMIT);
   const [grammarQuery, setGrammarQuery] = useState("");
   const [phraseQuery, setPhraseQuery] = useState("");
 
@@ -330,12 +346,13 @@ export default function LanguageStudyPage({ account, config }) {
         return true;
       });
 
-    if (nextItems.length === 0) return;
+    if (nextItems.length === 0) throw new Error("Nenhuma frase nova para salvar.");
 
-    await persistData({
+    const saved = await persistData({
       ...data,
       phrases: [...nextItems, ...data.phrases],
     });
+    if (!saved) throw new Error("Não foi possível salvar as frases. A prévia continua disponível.");
   }
 
   async function applyGeneratedGrammar(results) {
@@ -358,20 +375,28 @@ export default function LanguageStudyPage({ account, config }) {
       }))
     );
 
-    if (nextItems.length === 0) return;
+    if (nextItems.length === 0) throw new Error("Nenhum tópico novo para salvar.");
 
-    await persistData({
+    const saved = await persistData({
       ...data,
       grammar: [...nextItems, ...data.grammar],
     });
+    if (!saved) throw new Error("Não foi possível salvar os tópicos. A prévia continua disponível.");
   }
 
   async function removeItem(section, id) {
+    if (!window.confirm("Excluir este item e seu progresso de revisão?")) return;
     const nextData = {
       ...data,
       [section]: data[section].filter((item) => item.id !== id),
     };
     await persistData(nextData);
+  }
+
+  function focusReviewControl(element) {
+    if (!element || !reviewFocus.current) return;
+    reviewFocus.current = false;
+    element.focus({ preventScroll: true });
   }
 
   async function syncReviews() {
@@ -429,6 +454,7 @@ export default function LanguageStudyPage({ account, config }) {
     setReviewStatus({ pending: outboundReviews.current.length, error: "" });
     setData((before) => ({ ...before, [section]: before[section].map((item) => item.id === id ? next : item) }));
     setIsRevealed(false);
+    reviewFocus.current = true;
     if (difficulty === "again") {
       setReviewQueue((queue) => [...queue.slice(0, currentReviewIndex), ...queue.slice(currentReviewIndex + 1), next]);
     } else {
@@ -453,7 +479,7 @@ export default function LanguageStudyPage({ account, config }) {
       pinyin: suggestion[suggestionReadingField] || prev.pinyin,
       translation: suggestion.translation || prev.translation,
     }));
-    resetWordLookup();
+    resetWordLookup(suggestion[suggestionScriptField] || wordForm.hanzi);
   }
 
 
@@ -466,23 +492,22 @@ export default function LanguageStudyPage({ account, config }) {
         </div>
         <aside id="gengo-sidebar" className={`study-sidebar ${menuOpen ? "menu-open" : ""}`}>
           <Link href="/" className="gengo-logo study-desktop-logo" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }}>Gengo 語</Link>
-          <nav className="study-tabs" aria-label="Módulos de estudo">
+          <nav className="gengo-study-nav" aria-label="Módulos de estudo">
             {STUDY_TABS.map((tab) => (
               <button type="button" key={tab.id}
                 onClick={() => { setActiveTab(tab.id); setMenuOpen(false); lastClick.current = ""; }}
                 aria-current={activeTab === tab.id ? "page" : undefined}
-                className={`tab-btn ${activeTab === tab.id ? "tab-btn-active" : ""}`}>
+                className="gengo-nav-item">
                 {tab.label}
               </button>
             ))}
           </nav>
           <div className="study-account">
             <span>Plano {account.plan === "pro" ? "Pro" : "Free"}</span>
-            <label><input type="checkbox" checked={sound} onChange={(event) => {
-              setSound(event.target.checked);
-              localStorage.setItem(soundKey, event.target.checked ? "on" : "off");
-            }} /> Efeitos sonoros</label>
-            <button type="button" disabled={Boolean(reviewStatus.pending)} onClick={signOut}>Sair</button>
+            <button type="button" disabled={Boolean(reviewStatus.pending) || isLoggingOut} onClick={signOut}>
+              {isLoggingOut ? "Saindo…" : "Sair"}
+            </button>
+            {logoutError && <p className="account-error" role="alert">{logoutError}</p>}
           </div>
         </aside>
         <div className="study-main">
@@ -497,6 +522,12 @@ export default function LanguageStudyPage({ account, config }) {
             <p className={`study-status ${error ? "account-error" : ""}`} role="status">
               {error || (isLoading ? "Carregando…" : isSaving ? "Salvando…" : saveMessage)}
             </p>
+          )}
+          {loadError && !isLoading && (
+            <div className="review-notice" role="alert">
+              <span>{loadError}</span>
+              <button className="gengo-secondary" type="button" onClick={retryLoad}>Tentar novamente</button>
+            </div>
           )}
           {reviewStatus.pending > 0 && !reviewStatus.error && activeTab !== "review" && (
             <p className="study-status" role="status">Sincronizando avaliações…</p>
@@ -514,9 +545,34 @@ export default function LanguageStudyPage({ account, config }) {
             </div>
           )}
           <section className="study-content">
+        {activeTab === "settings" && (
+          <section className="gengo-settings" aria-labelledby="sound-settings-title">
+            <h2 id="sound-settings-title">Som da revisão</h2>
+            <label className="gengo-sound-toggle">
+              <input type="checkbox" checked={sound} onChange={(event) => {
+                setSound(event.target.checked);
+                localStorage.setItem(soundKey, event.target.checked ? "on" : "off");
+              }} />
+              Ativar efeitos sonoros
+            </label>
+            <div className="gengo-volume">
+              <label htmlFor="review-sound-volume">Volume</label>
+              <output htmlFor="review-sound-volume">{soundVolume}%</output>
+              <input id="review-sound-volume" type="range" min="0" max="100" value={soundVolume}
+                aria-valuetext={`${soundVolume}%`} disabled={!sound}
+                onChange={(event) => {
+                  setSoundVolume(event.target.valueAsNumber);
+                  localStorage.setItem(volumeKey, event.target.value);
+                }} />
+            </div>
+            <button className="gengo-secondary" type="button" onClick={feedbackTone} disabled={!sound || soundVolume === 0}>
+              Testar som
+            </button>
+          </section>
+        )}
         {activeTab === "dashboard" && (
           <div className="gengo-dashboard">
-            {!isLoading && (
+            {!isLoading && !loadError && (
               <>
                 <section className="gengo-today" aria-labelledby="dashboard-review-title">
                   <div>
@@ -550,44 +606,43 @@ export default function LanguageStudyPage({ account, config }) {
           <div className="study-module-grid grid gap-4 lg:grid-cols-2">
             <SectionCard title={editingWordId ? `Editar ${labels.word}` : `Nova ${labels.word}`}>
               <form onSubmit={upsertWord} className="study-form">
-                <FormField label={labels.script} hint="A busca no dicionário começa enquanto você digita">
-                  <div className="form-field-control">
+                <div className="form-field">
+                  <label className="form-field-label" htmlFor="word-script"><strong>{labels.script}</strong></label>
                   <input
+                    id="word-script"
                     className="input-field w-full"
                     placeholder={placeholders.wordScript}
+                    ref={wordInput}
                     value={wordForm.hanzi}
                     onChange={(event) => {
                       const nextHanzi = event.target.value;
                       setWordForm((prev) => ({ ...prev, hanzi: nextHanzi }));
-                      if (nextHanzi.trim().length === 0) {
-                        resetWordLookup();
-                      }
+                      resetWordLookup();
                     }}
                   />
                   {wordSuggestions.length > 0 ? (
-                    <div className="suggestion-panel mt-2 max-h-56 w-full overflow-auto rounded-xl">
+                    <div className="gengo-dictionary-results" role="group" aria-label="Sugestões do dicionário">
                       {wordSuggestions.map((item, index) => (
                         <button
                           key={`${item[suggestionScriptField] || "item"}-${item[suggestionReadingField] || "reading"}-${index}`}
                           type="button"
                           onClick={() => applyWordSuggestion(item)}
-                          className="suggestion-item flex w-full flex-col items-start border-b px-3 py-2 text-left last:border-b-0"
+                          className="gengo-dictionary-result"
                         >
-                          <span className="font-medium text-amber-950">
+                          <strong>
                             {item[suggestionScriptField]}
                             {item[suggestionSecondaryScriptField] &&
                             item[suggestionSecondaryScriptField] !== item[suggestionScriptField]
                               ? ` (${item[suggestionSecondaryScriptField]})`
                               : ""}
-                          </span>
-                          <span className="text-xs text-amber-800">{item[suggestionReadingField]}</span>
-                          <span className="text-xs text-amber-900">{item.translation}</span>
+                          </strong>
+                          <span className="gengo-dictionary-reading">{item[suggestionReadingField]}</span>
+                          <span>{item.translation}</span>
                         </button>
                       ))}
                     </div>
                   ) : null}
-                  </div>
-                </FormField>
+                </div>
                 <FormField label={labels.reading}>
                   <input
                     className="input-field w-full"
@@ -639,12 +694,15 @@ export default function LanguageStudyPage({ account, config }) {
               <div className="mb-3">
                 <SearchInput
                   value={wordQuery}
-                  onChange={setWordQuery}
+                  onChange={(value) => {
+                    setWordQuery(value);
+                    setVisibleWordCount(WORD_LIST_LIMIT);
+                  }}
                   placeholder={placeholders.wordSearch}
                 />
               </div>
               <div className="word-list-scroll max-h-120 space-y-2 overflow-y-auto pr-1">
-                {filteredWords.slice(0, WORD_LIST_LIMIT).map((item) => (
+                {filteredWords.slice(0, visibleWordCount).map((item) => (
                   <ItemCard
                     key={item.id}
                     title={`${item.hanzi} (${item.pinyin})`}
@@ -658,6 +716,7 @@ export default function LanguageStudyPage({ account, config }) {
                         translation: item.translation,
                       });
                       resetWordLookup();
+                      wordInput.current?.focus();
                     }}
                     onDelete={() => removeItem("words", item.id)}
                   />
@@ -669,17 +728,20 @@ export default function LanguageStudyPage({ account, config }) {
                     description={wordQuery ? "Tente buscar por outro termo." : "Adicione a primeira palavra para criar sua fila de revisão."}
                   />
                 ) : null}
-                {filteredWords.length > WORD_LIST_LIMIT ? (
-                  <p className="text-xs text-[var(--ink-muted)]">
-                    Mostrando {WORD_LIST_LIMIT} de {filteredWords.length} palavras.
-                  </p>
-                ) : null}
               </div>
+              {filteredWords.length > visibleWordCount && (
+                <div className="form-actions">
+                  <GhostButton type="button" onClick={() => setVisibleWordCount((count) => count + WORD_LIST_LIMIT)}>
+                    Mostrar mais palavras
+                  </GhostButton>
+                  <span className="text-sm">Mostrando {visibleWordCount} de {filteredWords.length}</span>
+                </div>
+              )}
             </SectionCard>
           </div>
         ) : null}
 
-        {activeTab === "review" && (
+        {activeTab === "review" && !isLoading && !loadError && (
           <section className="gengo-review" aria-label="Revisão espaçada">
             {currentItem ? (
               <>
@@ -701,19 +763,23 @@ export default function LanguageStudyPage({ account, config }) {
                   <div className="gengo-review-actions">
                     {reviewOptions.map(({ difficulty, nextItem }) => (
                       <button type="button" className={difficulty === "good" ? "gengo-primary" : "gengo-secondary"}
-                        key={difficulty} disabled={Boolean(reviewStatus.error) || isSaving} onClick={() => reviewItem(difficulty)}>
+                        key={difficulty} ref={difficulty === "again" ? focusReviewControl : undefined}
+                        disabled={Boolean(reviewStatus.error) || isSaving} onClick={() => reviewItem(difficulty)}>
                         {reviewDifficultyLabel(difficulty)}
                         <small>{formatReviewInterval(nextItem.intervalDays)}</small>
                       </button>
                     ))}
                   </div>
                 ) : (
-                  <button className="gengo-primary" type="button" onClick={() => { setIsRevealed(true); feedbackTone(); }}>Virar cartão</button>
+                  <button className="gengo-primary" type="button" ref={focusReviewControl}
+                    onClick={() => { reviewFocus.current = true; setIsRevealed(true); feedbackTone(); }}>Virar cartão</button>
                 )}
               </>
             ) : (
-              <EmptyState symbol="✓" title={currentReviewIndex > 0 ? "Revisão concluída" : "Tudo em dia"}
-                description={reviewStatus.pending ? "Há avaliações para sincronizar." : "Nenhum cartão pendente."} />
+              <div ref={focusReviewControl} tabIndex={-1}>
+                <EmptyState symbol="✓" title={currentReviewIndex > 0 ? "Revisão concluída" : "Tudo em dia"}
+                  description={reviewStatus.pending ? "Há avaliações para sincronizar." : "Nenhum cartão pendente."} />
+              </div>
             )}
           </section>
         )}

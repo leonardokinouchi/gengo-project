@@ -51,7 +51,12 @@ function registry() {
 
 export function checkOrigin(request) {
   const origin = request.headers.get("origin");
-  const expected = process.env.GENGO_ORIGIN || new URL(request.url).origin;
+  const url = new URL(request.url);
+  const host = request.headers.get("host");
+  if (process.env.NODE_ENV === "development" && host && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) {
+    url.host = host;
+  }
+  const expected = process.env.GENGO_ORIGIN || url.origin;
   if ((origin && origin !== expected) || request.headers.get("sec-fetch-site") === "cross-site") {
     throw new RequestError(403, "Origem da solicitação inválida.");
   }

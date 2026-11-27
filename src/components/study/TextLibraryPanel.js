@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { GhostButton, PrimaryButton, SearchInput } from "@/components/study/ui";
 import { makeId } from "@/lib/study-schema";
 import {
@@ -80,6 +81,40 @@ function getSelectionRange(root) {
 }
 
 function InteractiveContent({ item, rootRef, onSelection, onMarkedWordSelect }) {
+  const [tooltip, setTooltip] = useState(null);
+
+  useEffect(() => {
+    if (!tooltip) return;
+    const close = () => setTooltip(null);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [tooltip]);
+
+  function showTooltip(element, message, id) {
+    const rect = element.getBoundingClientRect();
+    const gap = 8;
+    const width = Math.min(320, document.documentElement.clientWidth - gap * 2);
+    const viewportHeight = document.documentElement.clientHeight;
+    const above = Math.max(0, rect.top - gap * 2);
+    const below = Math.max(0, viewportHeight - rect.bottom - gap * 2);
+    const showAbove = above >= 96 || above > below;
+    const left = Math.max(gap, Math.min(rect.left + (rect.width - width) / 2, document.documentElement.clientWidth - width - gap));
+    setTooltip({
+      id,
+      message,
+      style: {
+        width,
+        left,
+        maxHeight: showAbove ? above : below,
+        ...(showAbove ? { bottom: viewportHeight - rect.top + gap } : { top: rect.bottom + gap }),
+      },
+    });
+  }
+
   useEffect(() => {
     let timeoutId = null;
 
@@ -124,7 +159,7 @@ function InteractiveContent({ item, rootRef, onSelection, onMarkedWordSelect }) 
       translation.dictionaryForm && translation.dictionaryForm !== translation.text
         ? `${translation.text} -> ${translation.dictionaryForm}`
         : "";
-    const tooltip = [
+    const message = [
       dictionaryForm,
       translation.conjugation,
       translation.reading,
@@ -134,17 +169,29 @@ function InteractiveContent({ item, rootRef, onSelection, onMarkedWordSelect }) 
       <mark
         key={translation.id}
         className="song-word-translation"
-        data-tooltip={tooltip}
         tabIndex={0}
         role="button"
-        onClick={() => onMarkedWordSelect(translation)}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") showTooltip(event.currentTarget, message, translation.id);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse" && document.activeElement !== event.currentTarget) setTooltip(null);
+        }}
+        onFocus={(event) => showTooltip(event.currentTarget, message, translation.id)}
+        onBlur={() => setTooltip(null)}
+        onClick={(event) => {
+          onMarkedWordSelect(translation);
+          showTooltip(event.currentTarget, message, translation.id);
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
+          if (event.key === "Escape") setTooltip(null);
+          else if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             onMarkedWordSelect(translation);
+            showTooltip(event.currentTarget, message, translation.id);
           }
         }}
-        aria-label={`${translation.text}: ${tooltip}`}
+        aria-label={`${translation.text}: ${message}`}
       >
         {item.content.slice(translation.start, translation.end)}
       </mark>
@@ -161,6 +208,10 @@ function InteractiveContent({ item, rootRef, onSelection, onMarkedWordSelect }) 
       onKeyUp={onSelection}
     >
       {segments}
+      {tooltip && translations.some((translation) => translation.id === tooltip.id) && createPortal(
+        <div className="song-translation-tooltip" style={tooltip.style} role="tooltip">{tooltip.message}</div>,
+        document.body
+      )}
     </div>
   );
 }
@@ -545,10 +596,9 @@ export default function TextLibraryPanel({
       <aside className="songs-library">
         <div className="songs-library-header">
           <div>
-            <p className="eyebrow">Sua colecao</p>
             <h2 className="text-xl font-semibold">Biblioteca de textos</h2>
           </div>
-          <button className="song-new-button" type="button" onClick={() => startNewItem()} aria-label="Novo conteudo">+</button>
+          <button className="gengo-primary" type="button" onClick={() => startNewItem()}>Novo conteúdo</button>
         </div>
         <SearchInput value={query} onChange={setQuery} placeholder="Buscar titulo, autor ou artista" />
         <div className="content-kind-filters" aria-label="Filtrar por tipo">
@@ -559,26 +609,27 @@ export default function TextLibraryPanel({
             </button>
           ))}
         </div>
-        <div className="songs-list" role="list">
-          {isLoading ? <p className="songs-empty">Carregando sua colecao...</p> : null}
-          {!isLoading && filteredItems.length === 0 ? <p className="songs-empty">Nenhum conteudo encontrado.</p> : null}
+        {isLoading ? <p className="songs-empty">Carregando sua coleção…</p> : null}
+        {!isLoading && !error && filteredItems.length === 0 ? <p className="songs-empty">Nenhum conteúdo encontrado.</p> : null}
+        <ul className="songs-list" aria-label="Conteúdos salvos">
           {filteredItems.map((item) => (
-            <button
-              type="button"
-              role="listitem"
-              key={item.id}
-              onClick={() => selectItem(item)}
-              className={`song-list-item ${item.id === selectedId ? "song-list-item-active" : ""}`}
-            >
-              <span className="song-list-glyph" aria-hidden="true">{kindInfo(item.kind).glyph}</span>
-              <span className="min-w-0 text-left">
-                <strong className="block truncate">{item.title}</strong>
-                <span className="block truncate text-xs">{itemSubtitle(item)}</span>
-              </span>
-              <span className="song-annotation-count" title="Palavras traduzidas">{item.translations?.length || 0}</span>
-            </button>
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => selectItem(item)}
+                aria-pressed={item.id === selectedId}
+                className={`song-list-item ${item.id === selectedId ? "song-list-item-active" : ""}`}
+              >
+                <span className="song-list-glyph" aria-hidden="true">{kindInfo(item.kind).glyph}</span>
+                <span className="min-w-0 text-left">
+                  <strong className="block truncate">{item.title}</strong>
+                  <span className="block truncate text-xs">{itemSubtitle(item)}</span>
+                </span>
+                <span className="song-annotation-count" title="Palavras traduzidas">{item.translations?.length || 0}</span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
         <div className={`dictionary-memory-status dictionary-memory-${dictionaryStatus}`}>
           <span aria-hidden="true" />
           {dictionaryStatusLabel(dictionaryStatus)}
@@ -650,7 +701,7 @@ export default function TextLibraryPanel({
             <header className="song-reader-header">
               <div>
                 <p className="eyebrow">{currentInfo.label}</p>
-                <h1>{selectedItem.title}</h1>
+                <h2>{selectedItem.title}</h2>
                 <p className="song-byline">{itemSubtitle(selectedItem)}</p>
                 <div className="song-meta-row">
                   {selectedItem.collection ? <span>{selectedItem.kind === "song" ? "Album" : "Colecao"}: {selectedItem.collection}</span> : null}
