@@ -1,3 +1,7 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   buildBatchUncoveredPrompt,
   buildGenerateGrammarPrompt,
@@ -7,6 +11,8 @@ import {
 
 const OPENCODE_BASE_URL = "https://opencode.ai/zen/v1";
 const OPENCODE_MODEL = "deepseek-v4-flash-free";
+const PHRASE_MODEL = "gpt-6-luna";
+const PHRASE_REQUEST_TIMEOUT_MS = 60000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 const GRAMMAR_REQUEST_TIMEOUT_MS = 60000;
 const MAX_RETRIES = 1;
@@ -106,8 +112,72 @@ async function callOpenCode(prompt, options = {}) {
   throw lastError;
 }
 
+async function callCodexCli(prompt) {
+  const directory = await mkdtemp(join(tmpdir(), "gengo-phrases-"));
+  try {
+    const outputPath = join(directory, "answer.json");
+    const schemaPath = join(directory, "schema.json");
+    const fields = { script: { type: "string" }, reading: { type: "string" }, translation: { type: "string" } };
+    const phrase = { type: "object", properties: fields, required: Object.keys(fields), additionalProperties: false };
+    const result = {
+      type: "object",
+      properties: { word: { type: "string" }, phrases: { type: "array", items: phrase } },
+      required: ["word", "phrases"],
+      additionalProperties: false,
+    };
+    await writeFile(schemaPath, JSON.stringify({
+      type: "object",
+      properties: { results: { type: "array", items: result } },
+      required: ["results"],
+      additionalProperties: false,
+    }));
+
+    const executable = process.env.CODEX_CLI_PATH;
+    const launcher = join(/* turbopackIgnore: true */ process.cwd(), "node_modules", "@openai", "codex", "bin", "codex.js");
+    await new Promise((resolve, reject) => {
+      const cli = spawn(
+        executable || process.execPath,
+        [
+          ...(executable ? [] : [launcher]),
+          "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
+          "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "apps",
+          "--disable", "multi_agent", "-c", 'web_search="disabled"',
+          "-c", 'model_reasoning_effort="low"', "--model", PHRASE_MODEL,
+          "--output-schema", schemaPath, "--output-last-message", outputPath,
+          "--", prompt,
+        ],
+        {
+          cwd: directory,
+          stdio: "ignore",
+          timeout: PHRASE_REQUEST_TIMEOUT_MS,
+          windowsHide: true,
+        }
+      );
+      cli.once("error", (error) => {
+        console.error("[ai-service] Codex CLI process failed", { code: error.code });
+        reject(new Error("Falha ao executar o Codex CLI."));
+      });
+      cli.once("close", (code, signal) => {
+        if (signal === "SIGTERM") {
+          const error = new Error("O Codex CLI demorou para responder.");
+          error.name = "AbortError";
+          reject(error);
+        } else if (code !== 0) {
+          reject(new Error("O Codex CLI encerrou sem gerar frases."));
+        } else {
+          resolve();
+        }
+      });
+    });
+
+    return await readFile(outputPath, "utf8");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 function extractJSON(text) {
-  const cleaned = text
+  const cleaned = text.trim()
     .replace(/^```json\s*/i, "")
     .replace(/^```\s*/i, "")
     .replace(/\s*```$/i, "")
@@ -116,12 +186,12 @@ function extractJSON(text) {
   return JSON.parse(cleaned);
 }
 
-async function getParsedOpenCodeResponse(prompt, options = {}) {
+async function getParsedAiResponse(prompt, options = {}) {
   let lastError;
   const maxParseRetries = options.parseRetries ?? 1;
 
   for (let attempt = 0; attempt <= maxParseRetries; attempt += 1) {
-    const raw = await callOpenCode(prompt, options);
+    const raw = await (options.useCodex ? callCodexCli(prompt) : callOpenCode(prompt, options));
 
     try {
       return {
@@ -130,7 +200,7 @@ async function getParsedOpenCodeResponse(prompt, options = {}) {
       };
     } catch (error) {
       lastError = error;
-      console.error("[ai-service] failed to parse OpenCode JSON", {
+      console.error("[ai-service] failed to parse AI JSON", {
         attempt: attempt + 1,
         message: error?.message,
         rawPreview: raw.slice(0, 500),
@@ -163,7 +233,7 @@ export async function generatePhrases({ language, words, count = 2, level, style
   });
 
   const prompt = buildGeneratePhrasesPrompt({ language, words, count, level, style });
-  const { raw, parsed } = await getParsedOpenCodeResponse(prompt);
+  const { raw, parsed } = await getParsedAiResponse(prompt, { useCodex: true });
 
   if (!parsed.results || !Array.isArray(parsed.results)) {
     console.error("[ai-service] invalid AI response format for generatePhrases", {
@@ -206,7 +276,7 @@ export async function generateForUncoveredWords({
     level,
     style,
   });
-  const { raw, parsed } = await getParsedOpenCodeResponse(prompt);
+  const { raw, parsed } = await getParsedAiResponse(prompt, { useCodex: true });
 
   if (!parsed.results || !Array.isArray(parsed.results)) {
     console.error("[ai-service] invalid AI response format for generateForUncoveredWords", {
@@ -248,7 +318,7 @@ export async function generateGrammar({ language, topics, count = 1, level }) {
       count,
       level,
     });
-    const { raw, parsed } = await getParsedOpenCodeResponse(prompt, {
+    const { raw, parsed } = await getParsedAiResponse(prompt, {
       timeoutMs: GRAMMAR_REQUEST_TIMEOUT_MS,
     });
 

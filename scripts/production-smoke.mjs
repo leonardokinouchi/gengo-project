@@ -26,7 +26,7 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
   stdio: "inherit",
 });
 
-function request(route, { method = "GET", body, cookie, foreignOrigin } = {}) {
+function request(route, { method = "GET", body, cookie, foreignOrigin, timeout = 5000 } = {}) {
   return fetch(origin + route, {
     method,
     redirect: "manual",
@@ -35,7 +35,7 @@ function request(route, { method = "GET", body, cookie, foreignOrigin } = {}) {
       ...(cookie ? { Cookie: cookie } : {}),
     },
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(timeout),
   });
 }
 
@@ -68,6 +68,23 @@ try {
   const free = await credentials("free@example.test", "register");
   assert.ok(/Plano (?:<!-- -->)?Pro/.test(await (await request("/japones", { cookie: owner })).text()));
   assert.ok(/Plano (?:<!-- -->)?Free/.test(await (await request("/mandarim", { cookie: free })).text()));
+
+  if (process.env.GENGO_TEST_CODEX === "1") {
+    const response = await request("/api/ai/generate-phrases", {
+      method: "POST",
+      body: { language: "ja", count: 1, words: [{ script: "食べる", translation: "comer" }] },
+      cookie: owner,
+      timeout: 75000,
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json();
+    const phrase = result.results?.[0]?.phrases?.[0];
+    assert.equal(result.ok, true);
+    assert.match(phrase?.script || "", /食べ/);
+    assert.ok(phrase?.reading?.trim());
+    assert.ok(phrase?.translation?.trim());
+    console.log("Codex phrase:", phrase.script, "—", phrase.translation);
+  }
 
   const change = (id) => ({ section: "words", id, values: { hanzi: "買う", pinyin: "かう", translation: "Comprar" } });
   const update = (cookie, changes) => request("/api/study-data", { method: "PUT", cookie, body: { language: "ja", changes } });
