@@ -17,7 +17,7 @@ O repositório público está acessível pelo botão **Ver no GitHub** da home. 
 - Organizar palavras, frases, regras de gramática e textos por idioma.
 - Consultar o JMdict para japonês e o CC-CEDICT para mandarim. A busca japonesa reconhece formas flexionadas como **買って** e procura a entrada **買う**. O Wikcionário japonês complementa a busca de formas literárias e clássicas.
 - Revisar flashcards de palavras, frases e gramática. A avaliação de cada cartão ajusta a próxima data de revisão.
-- Usar IA opcionalmente para gerar frases e exemplos de gramática ou traduzir textos.
+- Usar IA opcionalmente para gerar frases com o Codex CLI e exemplos de gramática com a OpenCode Zen.
 
 ## Rodar localmente
 
@@ -45,8 +45,20 @@ Copie [`.env.example`](.env.example) para `.env.local` na raiz do projeto e pree
 
 | Variável | Uso |
 | --- | --- |
-| `OPENCODE_API_KEY` | Habilita a geração e tradução com IA pela OpenCode. A chave é lida no servidor. Os dicionários e flashcards funcionam com o campo vazio. |
+| `OPENCODE_API_KEY` | Chave usada pelo servidor para gerar exemplos de gramática via OpenCode Zen. |
+| `CODEX_CLI_PATH` | Caminho absoluto para um executável do Codex CLI. Em branco, o Gengo usa o CLI instalado pelo `npm ci`. |
 | `GENGO_DATA_DIR` | Diretório absoluto do banco de dados. O padrão é `src/data/`. |
+
+### Geração de frases com Codex CLI
+
+O Gengo usa o Codex CLI para gerar frases a partir de palavras selecionadas ou do vocabulário sem exemplos. Depois de rodar `npm ci`, autentique o CLI com o mesmo usuário do sistema que executa o servidor do Gengo.
+
+```bash
+node node_modules/@openai/codex/bin/codex.js login
+node node_modules/@openai/codex/bin/codex.js login status
+```
+
+Se você configurar `CODEX_CLI_PATH`, use esse executável para o login. Frases, gramática e seus respectivos provedores são opcionais. Dicionários e flashcards funcionam sem configurar esses serviços.
 
 ## Como o projeto é organizado
 

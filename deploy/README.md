@@ -17,6 +17,8 @@ Por fim, o script aponta `current` para a nova release e reinicia o processo `ge
 
 Mudanças no script de deploy devem ser revisadas e reinstaladas pelo administrador da VPS. O workflow usa a cópia instalada no servidor.
 
+Para habilitar a geração de frases, autentique o Codex CLI com o mesmo usuário do sistema que executa o Gengo no PM2. O aplicativo usa o CLI da própria release por padrão. Se usar um executável alternativo, defina `CODEX_CLI_PATH` no `.env.production` compartilhado. Para habilitar a geração de gramática, configure `OPENCODE_API_KEY` nesse mesmo arquivo. [Configuração local e comandos de autenticação](../README.md#geração-de-frases-com-codex-cli)
+
 JMdict e CC-CEDICT ficam em `shared/data/dictionaries/` e são reutilizados após reiniciar o Gengo. O app tenta atualizar uma cópia com mais de 24 horas em segundo plano e só a substitui após ler e validar o arquivo novo. A API externa do Wikcionário é consultada separadamente.
 
 ## Conta proprietária e TLS

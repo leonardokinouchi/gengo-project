@@ -113,11 +113,9 @@ POST /api/ai/generate-phrases
 
 ### 5.1 Provedor
 
-- **API:** OpenCode Zen
-- **Modelo:** `deepseek-v4-flash-free`
-- **Base URL:** `https://opencode.ai/zen/v1`
-- **Endpoint:** `/chat/completions` (OpenAI-compatible)
-- **Variável de ambiente:** `OPENCODE_API_KEY`
+- Execução pelo servidor com `codex exec` e o modelo `gpt-6-luna`.
+- O CLI vem com a dependência `@openai/codex`. A variável opcional `CODEX_CLI_PATH` aponta para um executável alternativo.
+- O usuário do sistema que roda o servidor deve autenticar o CLI. Veja o [passo a passo no README](README.md#geração-de-frases-com-codex-cli).
 
 ### 5.2 Prompt
 
@@ -146,9 +144,8 @@ Regras:
 
 ### 5.4 Parsing
 
-- Extrair JSON da resposta do LLM (pode vir com ```json ```)
-- Validar schema de cada frase
-- Se parsing falhar, retornar erro com `detail` contendo a resposta raw
+- Passar o esquema JSON ao CLI com `--output-schema`.
+- Ler o arquivo gravado por `--output-last-message` e validar o formato do resultado.
 
 ---
 
@@ -156,7 +153,7 @@ Regras:
 
 | Arquivo | Descrição |
 |---------|-----------|
-| `src/lib/ai-service.js` | Funções de chamada à API OpenCode Zen |
+| `src/lib/ai-service.js` | Execução do Codex CLI e validação da resposta |
 | `src/lib/ai-prompts.js` | Templates de prompts |
 | `src/app/api/ai/generate-phrases/route.js` | Endpoint da API |
 
@@ -166,15 +163,14 @@ Regras:
 
 ```js
 // Config
-const OPENCODE_BASE_URL = "https://opencode.ai/zen/v1"
-const OPENCODE_MODEL = "deepseek-v4-flash-free"
+const PHRASE_MODEL = "gpt-6-luna"
 
 // Funções públicas
 generatePhrases({ language, words, count }) → { results, usage }
 generateForUncoveredWords({ language, uncoveredWords, count }) → { results, usage }
 
 // Interna
-callOpenCode(prompt) → string (resposta raw do LLM)
+callCodexCli(prompt) → string (resposta JSON)
 extractJSON(text) → objeto parsed
 ```
 
@@ -182,10 +178,9 @@ extractJSON(text) → objeto parsed
 
 ## 8. Segurança
 
-- Chave da API em `OPENCODE_API_KEY` (variável de ambiente)
-- Nunca expor chave no frontend
+- Autenticação do CLI no servidor.
 - Rate limit: max 10 palavras/requisição
-- Timeout: 30s por chamada LLM
+- Limite de 60 segundos por execução do CLI.
 
 ---
 
@@ -195,7 +190,7 @@ extractJSON(text) → objeto parsed
 1. Usuário clica "Gerar frases para palavras sem exemplos"
 2. Frontend chama POST /api/ai/generate-phrases { language, count: 2 }
 3. Backend identifica palavras não cobertas (computeWordCoverage)
-4. Backend chama OpenCode Zen (DeepSeek V4 Flash Free)
+4. Backend chama o Codex CLI
 5. Backend retorna frases geradas
 6. Frontend mescla com frases existentes via PUT /api/study-data
 7. UI atualiza lista de frases

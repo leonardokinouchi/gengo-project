@@ -27,7 +27,7 @@
 
 ## Fase 4 — IA e geração de conteúdo ✅ CONCLUÍDO
 
-- [x] Criar `src/lib/ai-service.js` com chamadas à OpenCode Zen
+- [x] Integrar Codex CLI para frases e OpenCode Zen para gramática em `src/lib/ai-service.js`
 - [x] Gerar frases de exemplo a partir de uma palavra
 - [x] Gerar frases automaticamente (modo batch)
 - [x] Gerar gramática com tópicos auto ou explícitos
@@ -75,6 +75,6 @@
 - **React:** 19.2.4
 - **Tailwind:** v4
 - **SQLite:** better-sqlite3 com WAL mode
-- **IA:** OpenCode Zen com DeepSeek V4 Flash Free
+- **IA:** Codex CLI para frases e OpenCode Zen com DeepSeek V4 Flash Free para gramática
 - **SRS:** SM-2 com fases (learning → review → relearning)
 - **Dados atuais:** ~20 palavras ZH, ~10 frases, 1 regra de gramática
