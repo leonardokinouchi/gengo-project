@@ -4,6 +4,14 @@ Aplicativo em português pensado para estudar qualquer idioma, com suporte atual
 
 [![CI](https://github.com/leonardokinouchi/gengo-project/actions/workflows/ci.yml/badge.svg)](https://github.com/leonardokinouchi/gengo-project/actions/workflows/ci.yml)
 
+## Começar a estudar
+
+Na página inicial, selecione **Começar grátis** para criar uma conta com e-mail e senha ou **Entrar** para acessar sua conta. Com a sessão iniciada, a seção **Idiomas disponíveis** da home dá acesso direto a japonês e mandarim. Você também pode trocar de idioma dentro da área de estudo.
+
+O plano Free inclui até 200 itens salvos e 10 solicitações de IA por dia UTC. Cada conta tem seu próprio acervo e progresso. A conta proprietária pode receber Pro sem cobrança e sem essas cotas.
+
+O repositório público está acessível pelo botão **Ver no GitHub** da home. Você pode consultar o código e rodar o aplicativo no seu computador sem pagar pelo Gengo. [Repositório no GitHub](https://github.com/leonardokinouchi/gengo-project)
+
 ## O que dá para fazer
 
 - Organizar palavras, frases, regras de gramática e textos por idioma.
@@ -26,9 +34,10 @@ Abra [localhost:3000](http://localhost:3000). O SQLite é criado no primeiro uso
 
 ### Experimente uma primeira revisão
 
-1. Escolha **Japonês** e abra a seção **Palavras**.
-2. Consulte **買う** e salve a palavra com leitura e tradução.
-3. Abra **Revisão**, vire o cartão e avalie como foi lembrar da resposta. O Gengo calcula quando o cartão volta para a fila.
+1. Crie uma conta local na home.
+2. Na área de **Japonês**, abra a seção **Palavras**.
+3. Consulte **買う** e salve a palavra com leitura e tradução.
+4. Abra **Revisão**, vire o cartão e avalie como foi lembrar da resposta. O Gengo calcula quando o cartão volta para a fila.
 
 ### Configuração opcional
 
@@ -44,13 +53,13 @@ Copie [`.env.example`](.env.example) para `.env.local` na raiz do projeto e pree
 | Caminho | Responsabilidade |
 | --- | --- |
 | [`src/app`](src/app) | Páginas e rotas da API no Next.js App Router. |
-| [`src/features/study`](src/features/study) | Interface e fluxo de estudo compartilhados pelos dois idiomas. |
+| [`src/app/page.js`](src/app/page.js) e [`src/app/home.module.css`](src/app/home.module.css) | Conteúdo e estilos responsivos da página inicial. |
+| [`src/app/favicon.ico`](src/app/favicon.ico) e [`public/manifest.json`](public/manifest.json) | Ícone da aba e configuração dos ícones instaláveis, armazenados em `public/`. |
+| [`src/features/study`](src/features/study) | Interface e fluxo de estudo compartilhados entre idiomas. |
 | [`src/lib/languages`](src/lib/languages) | Configuração de dicionário, níveis e rótulos de cada idioma. |
 | [`src/lib/srs.js`](src/lib/srs.js) | Agendamento baseado em SM-2, com fases de aprendizado, revisão e reaprendizado. |
 | [`src/lib/db.js`](src/lib/db.js) | Persistência local em SQLite. |
 | [`test`](test) | Testes da desinflexão japonesa, do Wikcionário e do reconhecimento de vocabulário em frases. |
-
-Cada conta tem seu próprio acervo, progresso e banco de estudo. O cadastro usa e-mail e senha, sem envio de mensagens nesta versão. O plano Free permite até 200 itens salvos e 10 solicitações de IA por dia UTC. A conta proprietária pode receber Pro sem cobrança e sem essas cotas.
 
 ## Desenvolvimento
 

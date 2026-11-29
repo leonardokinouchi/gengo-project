@@ -1,6 +1,6 @@
 # Roadmap — Gengo (言語)
 
-> Status atual: **Alpha funcional** — dois idiomas ativos, IA integrada, SQLite
+> **Alpha funcional.** O Gengo foi pensado para o estudo de qualquer idioma. Japonês e mandarim estão disponíveis nesta versão.
 
 ---
 
@@ -42,6 +42,8 @@
 
 ## Fase 6 — Dashboard e UX (PRÓXIMO)
 
+- [x] Redesenhar a home para desktop e celular, com acesso aos idiomas disponíveis, cadastro gratuito e link para o repositório público
+- [x] Atualizar o favicon e os ícones de instalação do aplicativo
 - [ ] Refatorar `LanguageStudyPage.js` (954 linhas) em componentes menores
 - [ ] Dashboard detalhado com gráficos de progresso
 - [ ] Histórico de revisões
