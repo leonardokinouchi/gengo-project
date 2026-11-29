@@ -13,7 +13,7 @@ export const metadata = {
     default: "Gengo — estúdio de idiomas",
     template: "%s · Gengo",
   },
-  description: "Um espaço calmo para aprender idiomas com contexto, leitura e revisão espaçada.",
+  description: "Estude idiomas com leitura, vocabulário e revisão espaçada. Japonês e mandarim já estão disponíveis.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

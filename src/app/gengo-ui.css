@@ -44,46 +44,12 @@
   outline: 2px solid var(--gengo-green);
   outline-offset: 4px;
 }
-.public-nav {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem clamp(1rem, 5vw, 4rem);
-  border-bottom: 1px solid var(--gengo-line);
-  background: var(--gengo-paper);
-}
-.public-hero { text-align: center; padding: clamp(2rem, 7vw, 5rem) 1rem 2.25rem; }
-.public-hero h1 { font-size: clamp(2rem, 5vw, 4.25rem); line-height: 1.08; font-weight: 750; margin: 0 auto; }
-.public-hero > p { color: #475951; margin: .9rem 0 1.5rem; }
-.public-hero > a { min-width: min(100%, 14rem); }
-.public-sample {
-  display: grid;
-  margin: 2rem auto 0;
-  width: min(100%, 17rem);
-  background: white;
-  border: 1px solid var(--gengo-line);
-  border-radius: 12px;
-  overflow: hidden;
-  padding-bottom: .8rem;
-}
-.public-sample strong { background: var(--gengo-tint); padding: .75rem; font-size: 1.85rem; }
-.public-sample span:first-of-type { margin-top: .65rem; }
-.public-plans {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  max-width: 54rem;
-  padding: 0 1rem 2rem;
-  margin: auto;
-}
-.public-plans article, .account-panel {
+.account-panel {
   background: white;
   border: 1px solid var(--gengo-line);
   border-radius: 12px;
   overflow: hidden;
 }
-.public-plans h2 { background: var(--gengo-tint); padding: .65rem 1rem; font-size: 1.25rem; font-weight: 700; }
-.public-plans p { padding: 1rem; }
 .account-page { display: grid; place-items: center; padding: 1rem; }
 .account-panel { width: min(100%, 27rem); display: grid; gap: 1rem; padding: clamp(1rem, 5vw, 2rem); }
 .account-panel h1 { font-size: 2rem; font-weight: 750; }
@@ -315,7 +281,6 @@
 .study-page .song-reader-empty { min-height: 15rem; }
 .study-page .song-reader-empty > span { display: none; }
 @media (max-width: 760px) {
-  .public-plans { grid-template-columns: 1fr; }
   .study-page .study-shell { display: block; }
   .study-mobile-bar {
     display: flex;

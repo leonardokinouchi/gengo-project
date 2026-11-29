@@ -1,6 +1,6 @@
 # Gengo (言語)
 
-Aplicativo em português para estudar **japonês e mandarim**. Consulte uma palavra, organize seu vocabulário e revise o que aprendeu com flashcards de repetição espaçada.
+Aplicativo em português pensado para estudar qualquer idioma, com suporte atual a **japonês e mandarim**. Consulte uma palavra, organize seu vocabulário e revise o que aprendeu com flashcards de repetição espaçada.
 
 [![CI](https://github.com/leonardokinouchi/gengo-project/actions/workflows/ci.yml/badge.svg)](https://github.com/leonardokinouchi/gengo-project/actions/workflows/ci.yml)
 

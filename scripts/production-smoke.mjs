@@ -58,6 +58,20 @@ try {
     await delay(200);
   }
   for (const route of ["/", "/cadastro", "/entrar"]) assert.equal((await request(route)).status, 200);
+  const home = await (await request("/")).text();
+  assert.match(home, /qualquer idioma/);
+  assert.match(home, /href="https:\/\/github\.com\/leonardokinouchi\/gengo-project"/);
+  assert.match(home, /href="\/cadastro"[^>]*>Começar grátis/);
+  assert.match(home, /Idiomas disponíveis/);
+  assert.match(home, /Japonês/);
+  assert.match(home, /Mandarim/);
+  assert.match(home, /rel="icon" href="\/favicon\.ico/);
+  assert.equal((await request("/favicon.ico")).status, 200);
+  for (const icon of (await (await request("/manifest.json")).json()).icons) {
+    const response = await request(icon.src);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/png");
+  }
   assert.equal((await request("/japones")).headers.get("location"), "/entrar");
   for (const route of ["/api/study-data", "/api/texts?language=ja", "/api/songs?language=ja", "/api/dictionary/japanese/search"]) {
     assert.equal((await request(route)).status, 401);
@@ -66,6 +80,11 @@ try {
   assert.equal((await auth({ email: ownerEmail, mode: "register", setupCode: ownerCode }, { foreignOrigin: "https://other.example" })).status, 403);
   const owner = await credentials(ownerEmail, "register", ownerCode);
   const free = await credentials("free@example.test", "register");
+  const signedInHome = await (await request("/", { cookie: free })).text();
+  assert.match(signedInHome, /href="#idiomas"[^>]*>Escolher idioma/);
+  for (const route of ["/japones", "/mandarim"]) {
+    assert.ok(signedInHome.includes(`href="${route}"`));
+  }
   assert.ok(/Plano (?:<!-- -->)?Pro/.test(await (await request("/japones", { cookie: owner })).text()));
   assert.ok(/Plano (?:<!-- -->)?Free/.test(await (await request("/mandarim", { cookie: free })).text()));
 

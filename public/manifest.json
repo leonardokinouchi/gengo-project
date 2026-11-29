@@ -4,8 +4,8 @@
   "description": "App de estudo de idiomas com flashcards SRS, dicionário e IA.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#d9c18f",
-  "theme_color": "#8e1f1b",
+  "background_color": "#f7f7f2",
+  "theme_color": "#123c35",
   "orientation": "portrait-primary",
   "icons": [
     {
