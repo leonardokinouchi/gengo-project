@@ -1,6 +1,7 @@
 import "./globals.css";
 import "./gengo-ui.css";
 import Script from "next/script";
+import Link from "next/link";
 
 export const viewport = {
   themeColor: "#123c35",
@@ -31,6 +32,17 @@ export default function RootLayout({ children }) {
     <html lang="pt-BR" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
         {children}
+        <footer className="gengo-footer">
+          <div className="gengo-footer-inner">
+            <div>
+              <Link className="gengo-logo" href="/">Gengo <span lang="ja">語</span></Link>
+              <p>Desenvolvido por <strong>kinouchidev</strong></p>
+            </div>
+            <a className="gengo-footer-credit" href="https://zenryokukikai.com/" lang="en">
+              Speech synthesis: ZEN-TTS (zenryokukikai.com)
+            </a>
+          </div>
+        </footer>
         <Script
           id="sw-cleanup"
           strategy="afterInteractive"
