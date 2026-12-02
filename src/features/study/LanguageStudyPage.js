@@ -24,7 +24,6 @@ import { EmptyState, GhostButton, ItemCard, PrimaryButton, SearchInput, SectionC
 import PhraseGeneratorPanel from "@/components/study/PhraseGeneratorPanel";
 import TextLibraryPanel from "@/components/study/TextLibraryPanel";
 import { useDictionaryWarmup, useStudyData, useWordLookup } from "@/features/study/hooks";
-import { JapaneseAudioButton, useJapaneseAudio } from "@/features/study/japanese-audio";
 
 function FormField({ label, hint, children }) {
   return (
@@ -45,8 +44,6 @@ export default function LanguageStudyPage({ account, config }) {
   const suggestionReadingField = dictionary.resultReadingField || "pinyin";
   const suggestionSecondaryScriptField = dictionary.secondaryScriptField || "traditional";
   const language = config.languageCode;
-  const isJapanese = language === "ja";
-  const japaneseAudio = useJapaneseAudio(isJapanese);
   const dictionaryStatus = useDictionaryWarmup(config);
   const { data, setData, isLoading, isSaving, error, loadError, retryLoad, saveMessage, persistData } =
     useStudyData(language);
@@ -521,18 +518,6 @@ export default function LanguageStudyPage({ account, config }) {
               <Link href="/mandarim" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }} aria-current={language === "zh" ? "page" : undefined}>Mandarim</Link>
             </div>
           </header>
-          {isJapanese && (japaneseAudio.status !== "ready" || japaneseAudio.playbackError) && (
-            <div className="gengo-audio-status">
-              <span role="status">
-                {japaneseAudio.status === "loading" && "Carregando voz japonesa…"}
-                {japaneseAudio.status === "error" && "Não foi possível carregar a voz japonesa."}
-                {japaneseAudio.playbackError}
-              </span>
-              {japaneseAudio.status === "error" && (
-                <button type="button" className="gengo-secondary" onClick={japaneseAudio.retry}>Tentar novamente</button>
-              )}
-            </div>
-          )}
           {(isLoading || isSaving || saveMessage || error) && (
             <p className={`study-status ${error ? "account-error" : ""}`} role="status">
               {error || (isLoading ? "Carregando…" : isSaving ? "Salvando…" : saveMessage)}
@@ -638,29 +623,22 @@ export default function LanguageStudyPage({ account, config }) {
                   {wordSuggestions.length > 0 ? (
                     <div className="gengo-dictionary-results" role="group" aria-label="Sugestões do dicionário">
                       {wordSuggestions.map((item, index) => (
-                        <div
+                        <button
                           key={`${item[suggestionScriptField] || "item"}-${item[suggestionReadingField] || "reading"}-${index}`}
-                          className="gengo-dictionary-row"
+                          type="button"
+                          onClick={() => applyWordSuggestion(item)}
+                          className="gengo-dictionary-result"
                         >
-                          <button type="button" onClick={() => applyWordSuggestion(item)} className="gengo-dictionary-result">
-                            <strong>
-                              {item[suggestionScriptField]}
-                              {item[suggestionSecondaryScriptField] &&
-                              item[suggestionSecondaryScriptField] !== item[suggestionScriptField]
-                                ? ` (${item[suggestionSecondaryScriptField]})`
-                                : ""}
-                            </strong>
-                            <span className="gengo-dictionary-reading">{item[suggestionReadingField]}</span>
-                            <span>{item.translation}</span>
-                          </button>
-                          {isJapanese && (
-                            <JapaneseAudioButton
-                              word={item[suggestionScriptField] || item[suggestionSecondaryScriptField]}
-                              reading={item[suggestionReadingField]}
-                              audio={japaneseAudio}
-                            />
-                          )}
-                        </div>
+                          <strong>
+                            {item[suggestionScriptField]}
+                            {item[suggestionSecondaryScriptField] &&
+                            item[suggestionSecondaryScriptField] !== item[suggestionScriptField]
+                              ? ` (${item[suggestionSecondaryScriptField]})`
+                              : ""}
+                          </strong>
+                          <span className="gengo-dictionary-reading">{item[suggestionReadingField]}</span>
+                          <span>{item.translation}</span>
+                        </button>
                       ))}
                     </div>
                   ) : null}
@@ -727,12 +705,7 @@ export default function LanguageStudyPage({ account, config }) {
                 {filteredWords.slice(0, visibleWordCount).map((item) => (
                   <ItemCard
                     key={item.id}
-                    title={isJapanese ? (
-                      <span className="gengo-pronunciation-row">
-                        <span lang="ja">{item.hanzi} ({item.pinyin})</span>
-                        <JapaneseAudioButton word={item.hanzi} reading={item.pinyin} audio={japaneseAudio} />
-                      </span>
-                    ) : `${item.hanzi} (${item.pinyin})`}
+                    title={`${item.hanzi} (${item.pinyin})`}
                     subtitle={item.translation}
                     meta={`Criado em ${formatDate(item.createdAt)}`}
                     onEdit={() => {
@@ -778,12 +751,7 @@ export default function LanguageStudyPage({ account, config }) {
                 </div>
                 <progress value={currentReviewIndex + 1} max={reviewSessionItems.length} />
                 <article className="gengo-review-card">
-                  <div className="gengo-pronunciation-row justify-center">
-                    <strong lang={language}>{currentItem.hanzi || currentItem.chinese || currentItem.title}</strong>
-                    {isJapanese && isRevealed && currentItem.hanzi && (
-                      <JapaneseAudioButton word={currentItem.hanzi} reading={currentItem.pinyin} audio={japaneseAudio} />
-                    )}
-                  </div>
+                  <strong lang={language}>{currentItem.hanzi || currentItem.chinese || currentItem.title}</strong>
                   {isRevealed && <>
                     {currentItem.pinyin && <span lang={language}>{currentItem.pinyin}</span>}
                     <hr />

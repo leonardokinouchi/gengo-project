@@ -38,9 +38,6 @@ export default function RootLayout({ children }) {
               <Link className="gengo-logo" href="/">Gengo <span lang="ja">語</span></Link>
               <p>Desenvolvido por <strong>kinouchidev</strong></p>
             </div>
-            <a className="gengo-footer-credit" href="https://zenryokukikai.com/" lang="en">
-              Speech synthesis: ZEN-TTS (zenryokukikai.com)
-            </a>
           </div>
         </footer>
         <Script

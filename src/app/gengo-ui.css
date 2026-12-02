@@ -37,11 +37,6 @@
   margin-inline: auto;
   padding: 1.25rem clamp(1rem, 4vw, 2rem);
 }
-.gengo-footer-credit {
-  color: var(--gengo-green);
-  text-decoration: underline;
-  text-underline-offset: .2em;
-}
 .gengo-primary, .gengo-secondary {
   display: inline-flex;
   align-items: center;
@@ -202,20 +197,6 @@
 .gengo-review-card { display: grid; place-content: center; text-align: center; gap: .65rem; min-height: 16rem; padding: 1rem; overflow-wrap: anywhere; }
 .gengo-review-card strong { font-size: clamp(1.4rem, 7vw, 2.75rem); line-height: 1.22; }
 .gengo-review-card span { color: #475951; }
-.gengo-pronunciation-row { display: inline-flex; align-items: center; gap: .4rem; }
-.gengo-pronunciation {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  inline-size: 2rem;
-  block-size: 2rem;
-  border: 1px solid var(--gengo-line);
-  border-radius: .5rem;
-  cursor: pointer;
-}
-.gengo-pronunciation:hover:not(:disabled) { border-color: currentColor; }
-.gengo-pronunciation:disabled { opacity: .45; cursor: default; }
-.gengo-audio-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; font-size: .8rem; }
 .gengo-review-card p { font-size: 1.18rem; }
 .gengo-review-card hr { width: min(15rem, 100%); justify-self: center; border-color: var(--gengo-line); }
 .gengo-review-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
@@ -262,9 +243,7 @@
   color: var(--gengo-text);
   overflow-wrap: anywhere;
 }
-.gengo-dictionary-row { display: flex; align-items: center; }
-.gengo-dictionary-row + .gengo-dictionary-row { border-top: 1px solid var(--gengo-line); }
-.gengo-dictionary-row > .gengo-pronunciation { margin-inline: .5rem; }
+.gengo-dictionary-result + .gengo-dictionary-result { border-top: 1px solid var(--gengo-line); }
 .gengo-dictionary-result:hover, .gengo-dictionary-result:focus-visible { background: var(--gengo-tint); }
 .gengo-dictionary-result:focus-visible { outline-offset: -3px; }
 .gengo-dictionary-result span { color: #475951; font-size: .875rem; }
