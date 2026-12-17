@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
-export default function AccountForm({ register = false, owner = false }) {
+export default function AccountForm({ register = false, owner = false, connecting = false }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -22,7 +22,8 @@ export default function AccountForm({ register = false, owner = false }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message);
-      window.location.assign("/japones");
+      if (connecting) window.location.reload();
+      else window.location.assign("/japones");
     } catch (failure) {
       setError(failure.message || "Tente novamente.");
       setBusy(false);
@@ -34,6 +35,7 @@ export default function AccountForm({ register = false, owner = false }) {
       <form className="account-panel" onSubmit={submit}>
         <Link className="gengo-logo" href="/">Gengo 語</Link>
         <h1>{title}</h1>
+        {connecting && <p>Entre para revisar as permissões do agente local. O acesso depende da sua aprovação.</p>}
         <label>E-mail<input name="email" type="email" maxLength={254} required autoComplete="email" /></label>
         <label>Senha
           <span className="password-input">
@@ -46,7 +48,8 @@ export default function AccountForm({ register = false, owner = false }) {
         {owner && <label>Código de ativação da VPS<input name="setupCode" maxLength={128} autoComplete="off" required /></label>}
         {error && <p className="account-error" role="alert">{error}</p>}
         <button className="gengo-primary" disabled={busy}>{busy ? "Aguarde…" : title}</button>
-        <Link className="account-switch" href={register ? "/entrar" : "/cadastro"}>{register ? "Entrar" : "Criar conta"}</Link>
+        {connecting ? <Link href="/cadastro" target="_blank">Criar conta em outra aba</Link> :
+          <Link className="account-switch" href={register ? "/entrar" : "/cadastro"}>{register ? "Entrar" : "Criar conta"}</Link>}
       </form>
     </main>
   );

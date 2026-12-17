@@ -22,7 +22,7 @@ export class RequestError extends Error {
   }
 }
 
-function registry() {
+export function registry() {
   if (globalThis.__gengoAccounts) return globalThis.__gengoAccounts;
   mkdirSync(DATA_DIRECTORY, { recursive: true, mode: 0o700 });
   const db = new Database(path.join(DATA_DIRECTORY, "accounts.sqlite3"));
@@ -36,6 +36,21 @@ function registry() {
     CREATE TABLE IF NOT EXISTS sessions (
       hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS mcp_codes (
+      hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      challenge TEXT NOT NULL, redirect TEXT NOT NULL, expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS mcp_oauth_clients (
+      id TEXT PRIMARY KEY, redirects TEXT NOT NULL, created INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS mcp_oauth_pending (
+      id TEXT PRIMARY KEY, client_id TEXT NOT NULL, redirect TEXT NOT NULL,
+      challenge TEXT NOT NULL, state TEXT NOT NULL, resource TEXT NOT NULL, expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS mcp_connections (
+      id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      created INTEGER NOT NULL, expires INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS attempts (
       key TEXT PRIMARY KEY, expires INTEGER NOT NULL, count INTEGER NOT NULL
@@ -79,11 +94,21 @@ export function routeError(error) {
   return Response.json({ ok: false, message: "Não foi possível concluir a operação." }, { status: 500 });
 }
 
+export function agentAccount(request) {
+  const token = request.headers.get("authorization")?.match(/^Bearer (gm_[A-Za-z0-9_-]{43})$/i)?.[1];
+  if (!token) return null;
+  return registry().prepare(`
+    SELECT accounts.id, accounts.email, accounts.plan FROM mcp_connections
+    JOIN accounts ON accounts.id = mcp_connections.account_id
+    WHERE hash = ? AND expires > ?
+  `).get(digest(token), Date.now());
+}
+
 export function protectedRoute(handler) {
   return async (request) => {
     try {
       if (request.method !== "GET") checkOrigin(request);
-      const account = await getAccount();
+      const account = request.headers.has("authorization") ? agentAccount(request) : await getAccount();
       if (!account) throw new RequestError(401, "Entre na sua conta para continuar.");
       return await handler(request, account);
     } catch (error) {

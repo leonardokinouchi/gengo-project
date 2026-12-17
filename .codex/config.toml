@@ -1,0 +1,4 @@
+[mcp_servers.gengo]
+command = "node"
+args = ["scripts/gengo-mcp.mjs"]
+tool_timeout_sec = 100

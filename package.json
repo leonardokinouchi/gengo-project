@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "mcp": "node scripts/gengo-mcp.mjs",
+    "mcp:login": "node scripts/mcp-session.mjs",
+    "mcp:check": "node scripts/mcp-check.mjs",
+    "mcp:logout": "node scripts/mcp-session.mjs logout",
+    "test:flows": "node scripts/production-smoke.mjs --browser",
     "dev": "next dev",
     "dev:port": "next dev -p",
     "build": "next build",
@@ -11,13 +16,16 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@openai/codex": "0.172.0",
     "better-sqlite3": "^12.11.1",
     "next": "^16.2.10",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "eslint": "^9",
     "eslint-config-next": "16.2.4",

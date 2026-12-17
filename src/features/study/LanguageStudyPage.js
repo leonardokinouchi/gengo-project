@@ -7,6 +7,7 @@ import {
   formatReviewInterval,
   getDueItems,
   reviewDifficultyLabel,
+  reviewEventId,
   scheduleReviewItem,
 } from "@/lib/srs";
 import {
@@ -58,6 +59,7 @@ export default function LanguageStudyPage({ account, config }) {
   const [hasReviewed, setHasReviewed] = useState(false);
   const outboundReviews = useRef([]);
   const reviewSending = useRef(false);
+  const [reviewConflict, setReviewConflict] = useState(false);
   const lastClick = useRef("");
   const reviewFocus = useRef(false);
   const wordInput = useRef(null);
@@ -211,7 +213,7 @@ export default function LanguageStudyPage({ account, config }) {
     return () => {
       isActive = false;
     };
-  }, [activeTab]);
+  }, [activeTab, isLoading]);
 
   async function upsertWord(event) {
     event.preventDefault();
@@ -410,12 +412,20 @@ export default function LanguageStudyPage({ account, config }) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(review),
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout?.(10000),
         });
         const result = await response.json();
+        if (response.status === 404 || response.status === 409) {
+          // Later ratings of this same card also depend on its stale revision.
+          const unrelated = (item) => item.id !== review.id || item.section !== review.section;
+          outboundReviews.current = outboundReviews.current.filter(unrelated);
+          setReviewConflict(true);
+          setReviewStatus({ pending: outboundReviews.current.length, error: "" });
+          continue;
+        }
         if (!response.ok) {
           const error = new Error(result.message || "Não foi possível salvar a avaliação.");
-          error.restart = response.status === 409 || response.status === 404;
+          error.restart = response.status >= 400 && response.status < 500 && response.status !== 429;
           throw error;
         }
         outboundReviews.current.shift();
@@ -443,13 +453,13 @@ export default function LanguageStudyPage({ account, config }) {
   }
 
   function reviewItem(difficulty) {
-    if (!currentItem || reviewStatus.error || isSaving) return;
+    if (!currentItem || reviewStatus.error || reviewConflict || isSaving) return;
     const { _section: section, id, reviewRevision } = currentItem;
     const clickKey = [section, id, reviewRevision, currentReviewIndex].join(":");
     if (lastClick.current === clickKey) return;
-    lastClick.current = clickKey;
     const next = { ...scheduleReviewItem(currentItem, difficulty), reviewRevision: reviewRevision + 1 };
-    outboundReviews.current.push({ section, id, reviewRevision, difficulty, language, eventId: crypto.randomUUID() });
+    outboundReviews.current.push({ section, id, reviewRevision, difficulty, language, eventId: reviewEventId() });
+    lastClick.current = clickKey;
     setHasReviewed(true);
     setReviewStatus({ pending: outboundReviews.current.length, error: "" });
     setData((before) => ({ ...before, [section]: before[section].map((item) => item.id === id ? next : item) }));
@@ -532,6 +542,16 @@ export default function LanguageStudyPage({ account, config }) {
           {reviewStatus.pending > 0 && !reviewStatus.error && activeTab !== "review" && (
             <p className="study-status" role="status">Sincronizando avaliações…</p>
           )}
+          {reviewConflict && !reviewStatus.pending && (
+            <div className="review-notice" role="alert">
+              Um cartão mudou ou foi removido em outra sessão. As avaliações em conflito não foram aplicadas.
+              <button className="gengo-secondary" type="button" onClick={() => {
+                lastClick.current = "";
+                setReviewConflict(false);
+                retryLoad();
+              }}>Atualizar cartões e continuar</button>
+            </div>
+          )}
           {reviewStatus.error && (
             <div className="review-notice" role="alert">
               {reviewStatus.error}
@@ -568,6 +588,9 @@ export default function LanguageStudyPage({ account, config }) {
             <button className="gengo-secondary" type="button" onClick={feedbackTone} disabled={!sound || soundVolume === 0}>
               Testar som
             </button>
+            <Link className="gengo-secondary" href="/conexoes" target="_blank" rel="noopener">
+              Gerenciar conexões MCP
+            </Link>
           </section>
         )}
         {activeTab === "dashboard" && (
@@ -747,7 +770,7 @@ export default function LanguageStudyPage({ account, config }) {
               <>
                 <div className="gengo-review-progress">
                   <strong>{currentReviewIndex + 1} de {reviewSessionItems.length}</strong>
-                  <span role="status">{reviewStatus.error ? "" : reviewStatus.pending ? "Sincronizando…" : hasReviewed ? "Salvo" : ""}</span>
+                  <span role="status">{reviewStatus.error || reviewConflict ? "" : reviewStatus.pending ? "Sincronizando…" : hasReviewed ? "Salvo" : ""}</span>
                 </div>
                 <progress value={currentReviewIndex + 1} max={reviewSessionItems.length} />
                 <article className="gengo-review-card">
@@ -764,7 +787,7 @@ export default function LanguageStudyPage({ account, config }) {
                     {reviewOptions.map(({ difficulty, nextItem }) => (
                       <button type="button" className={difficulty === "good" ? "gengo-primary" : "gengo-secondary"}
                         key={difficulty} ref={difficulty === "again" ? focusReviewControl : undefined}
-                        disabled={Boolean(reviewStatus.error) || isSaving} onClick={() => reviewItem(difficulty)}>
+                        disabled={Boolean(reviewStatus.error) || reviewConflict || isSaving} onClick={() => reviewItem(difficulty)}>
                         {reviewDifficultyLabel(difficulty)}
                         <small>{formatReviewInterval(nextItem.intervalDays)}</small>
                       </button>
@@ -777,7 +800,7 @@ export default function LanguageStudyPage({ account, config }) {
               </>
             ) : (
               <div ref={focusReviewControl} tabIndex={-1}>
-                <EmptyState symbol="✓" title={currentReviewIndex > 0 ? "Revisão concluída" : "Tudo em dia"}
+                <EmptyState symbol={reviewConflict ? "!" : "✓"} title={reviewConflict ? "Atualize a revisão" : currentReviewIndex > 0 ? "Revisão concluída" : "Tudo em dia"}
                   description={reviewStatus.pending ? "Há avaliações para sincronizar." : "Nenhum cartão pendente."} />
               </div>
             )}
