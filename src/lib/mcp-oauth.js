@@ -18,9 +18,13 @@ function loopback(uri) {
   }
 }
 
+function allowedRedirect(uri) {
+  return uri === "https://chatgpt.com/connector_platform_oauth_redirect" || loopback(uri);
+}
+
 export function registerClient(body) {
   const { redirect_uris: redirects, token_endpoint_auth_method: method, grant_types, response_types } = body ?? {};
-  if (!Array.isArray(redirects) || redirects.length < 1 || redirects.length > 5 || !redirects.every(loopback) ||
+  if (!Array.isArray(redirects) || redirects.length < 1 || redirects.length > 5 || !redirects.every(allowedRedirect) ||
       method !== "none" || (grant_types && (!Array.isArray(grant_types) || !grant_types.includes("authorization_code") ||
         grant_types.some((grant) => !["authorization_code", "refresh_token"].includes(grant)))) ||
       (response_types && JSON.stringify(response_types) !== '["code"]')) throw invalid();
@@ -36,7 +40,7 @@ export function registerClient(body) {
 
 export function beginOAuth(params, resource) {
   const { client_id, redirect_uri, code_challenge, code_challenge_method, state, response_type, scope } = params;
-  if (typeof client_id !== "string" || !loopback(redirect_uri) ||
+  if (typeof client_id !== "string" || !allowedRedirect(redirect_uri) ||
       response_type !== "code" || code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(code_challenge || "") ||
       typeof state !== "string" || !state || state.length > 512 ||
       (params.resource !== undefined && params.resource !== resource) || (scope && scope !== "gengo:study")) throw invalid();
@@ -64,6 +68,7 @@ export function finishOAuth(account, body) {
     db.prepare("DELETE FROM mcp_oauth_pending WHERE id = ?").run(pending.id);
     const callback = new URL(pending.redirect);
     callback.searchParams.set("state", pending.state);
+    callback.searchParams.set("iss", pending.resource.slice(0, -"/mcp".length));
     if (body.action === "deny-oauth") callback.searchParams.set("error", "access_denied");
     else {
       const { code } = authorize(account, { ...pending, accountId: account.id }, {

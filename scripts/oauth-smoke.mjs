@@ -1,10 +1,83 @@
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
+
+export async function testChatGptOAuth(origin, cookie) {
+  const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+  const resource = origin + "/mcp";
+  const metadataResponse = await fetch(origin + "/.well-known/oauth-authorization-server");
+  assert.equal(metadataResponse.status, 200);
+  const metadata = await metadataResponse.json();
+  const protectedResource = await fetch(origin + "/.well-known/oauth-protected-resource/mcp");
+  assert.equal(protectedResource.status, 200);
+  assert.deepEqual((await protectedResource.json()).authorization_servers, [metadata.issuer]);
+  assert.equal(metadata.issuer, origin);
+  assert.equal(metadata.authorization_response_iss_parameter_supported, true);
+
+  const postJson = (url, body, headers) => fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
+  });
+  const register = (redirectUri) => postJson(metadata.registration_endpoint, {
+    redirect_uris: [redirectUri], token_endpoint_auth_method: "none", grant_types: ["authorization_code"],
+  });
+  assert.equal((await register(redirect + "?extra=1")).status, 400);
+  assert.equal((await register(redirect.replace("chatgpt.com", "chatgpt.com.example.test"))).status, 400);
+  const registration = await register(redirect);
+  assert.equal(registration.status, 201);
+  const { client_id } = await registration.json();
+  const verifier = randomBytes(32).toString("base64url");
+  const params = new URLSearchParams({
+    client_id, redirect_uri: redirect, resource, scope: "gengo:study", state: "chatgpt-smoke",
+    response_type: "code", code_challenge_method: "S256",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+  });
+  const start = (params) => fetch(metadata.authorization_endpoint + "?" + params, { redirect: "manual" });
+  const mismatched = new URLSearchParams(params);
+  mismatched.set("redirect_uri", "http://127.0.0.1:8888/callback");
+  assert.equal((await start(mismatched)).status, 400);
+
+  const consent = async (action) => {
+    const authorization = await start(params);
+    assert.equal(authorization.status, 303);
+    const oauth = new URL(authorization.headers.get("location")).searchParams.get("oauth");
+    const response = await postJson(origin + "/api/mcp", { action, accountId: "owner", oauth }, { Origin: origin, cookie });
+    assert.equal(response.status, 200);
+    const callback = new URL((await response.json()).callback);
+    assert.equal(callback.origin + callback.pathname, redirect);
+    assert.equal(callback.searchParams.get("iss"), metadata.issuer);
+    assert.equal(callback.searchParams.get("state"), params.get("state"));
+    return callback.searchParams;
+  };
+  const denial = await consent("deny-oauth");
+  assert.equal(denial.get("error"), "access_denied");
+  assert.equal(denial.has("code"), false);
+  const approval = await consent("approve-oauth");
+  const code = approval.get("code");
+  assert.ok(code);
+  const redeem = (code_verifier) => fetch(metadata.token_endpoint, {
+    method: "POST", body: new URLSearchParams({
+      grant_type: "authorization_code", client_id, redirect_uri: redirect, resource, code, code_verifier,
+    }),
+  });
+  assert.equal((await redeem(randomBytes(32).toString("base64url"))).status, 400);
+  const response = await redeem(verifier);
+  assert.equal(response.status, 200);
+  const { access_token, scope } = await response.json();
+  assert.ok(access_token);
+  assert.equal(scope, "gengo:study");
+  assert.equal((await redeem(verifier)).status, 400);
+  const tools = await postJson(resource, { jsonrpc: "2.0", id: 1, method: "tools/list" }, {
+    Authorization: "Bearer " + access_token, Accept: "application/json, text/event-stream",
+  });
+  assert.equal(tools.status, 200);
+  assert.ok((await tools.json()).result.tools.some(({ name }) => name === "overview"));
+  console.log("ChatGPT OAuth registration, approval, denial and authenticated discovery passed");
+}
 
 export async function testCodexOAuth(origin, cookie, temp) {
   const home = resolve(temp, "codex-oauth");

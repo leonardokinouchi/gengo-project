@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { testMcp } from "./mcp-smoke.mjs";
+import { testChatGptOAuth } from "./oauth-smoke.mjs";
 import { authRequest, connect } from "./mcp-session.mjs";
 import Database from "better-sqlite3";
 import { spawn } from "node:child_process";
@@ -215,6 +216,7 @@ try {
     const { testBrowser } = await import("./browser-smoke.mjs");
     await testBrowser(origin);
   }
+  await testChatGptOAuth(origin, webSession);
   if (process.argv.includes("--codex-oauth")) {
     const { testCodexOAuth } = await import("./oauth-smoke.mjs");
     await testCodexOAuth(origin, webSession, directory);
