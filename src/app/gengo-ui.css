@@ -83,6 +83,13 @@
   margin-top: .35rem;
 }
 .account-panel small { margin-top: .35rem; color: #475951; font-weight: 400; }
+.mcp-setup { display: grid; gap: .65rem; }
+.mcp-setup h2 { font-size: 1.15rem; font-weight: 700; }
+.mcp-setup small:empty { display: none; }
+.mcp-setup details { padding-block: .5rem; border-bottom: 1px solid var(--gengo-line); }
+.mcp-setup summary { cursor: pointer; font-weight: 600; }
+.mcp-setup ol { display: grid; gap: .5rem; padding: .5rem 0 0 1.4rem; list-style: decimal; }
+.mcp-setup code { overflow-wrap: anywhere; }
 .password-input { display: flex; align-items: center; gap: .5rem; }
 .password-input button { flex: none; color: var(--gengo-green); font-size: .9rem; min-height: 44px; }
 .account-switch { text-align: center; color: var(--gengo-green); text-decoration: underline; }

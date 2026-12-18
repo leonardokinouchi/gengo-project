@@ -64,7 +64,16 @@ export async function testBrowser(origin) {
       await click("Recusar");
     }), /Acesso recusado/);
     await expect(page.getByText(/Acesso recusado/)).toBeVisible();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await page.goto("/conexoes");
+    await expect(page.getByLabel("Endereço do servidor MCP")).toHaveValue(origin + "/mcp");
+    await click("Copiar endereço");
+    await expect(page.getByText("Endereço copiado.")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(origin + "/mcp");
+    await page.getByText("Como conectar no Codex", { exact: true }).click();
+    await expect(page.getByText("Streamable HTTP", { exact: true })).toBeVisible();
+    await page.getByText("Como conectar no Claude Code", { exact: true }).click();
+    await expect(page.getByText("claude mcp add --transport http gengo " + origin + "/mcp")).toBeVisible();
     await expect(page.getByText("Nenhuma conexão ativa.")).toBeVisible();
     const grant = await connect(origin, async (url) => {
       await page.goto(url);

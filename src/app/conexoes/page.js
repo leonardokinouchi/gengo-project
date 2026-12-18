@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import AccountForm from "@/components/AccountForm";
 import { getAccount } from "@/lib/accounts";
 import { connections, validConnection } from "@/lib/mcp-auth";
@@ -14,6 +15,10 @@ export default async function Page({ searchParams }) {
   const account = await getAccount();
   if (!account) return <AccountForm connecting />;
   const { state, challenge, redirect } = params;
-  return <Connections account={account} items={connections(account)}
+  const host = pending || process.env.GENGO_ORIGIN ? null : (await headers()).get("host");
+  const localOrigin = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/.test(host) ? "http://" + host : null;
+  const origin = process.env.GENGO_ORIGIN || localOrigin;
+  const endpoint = !pending && origin ? new URL("/mcp", origin).href : null;
+  return <Connections account={account} items={connections(account)} endpoint={endpoint}
     pending={oauth ? { oauth: oauth.id } : pending ? { state, challenge, redirect } : null} />;
 }

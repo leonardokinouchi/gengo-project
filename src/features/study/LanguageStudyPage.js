@@ -589,7 +589,7 @@ export default function LanguageStudyPage({ account, config }) {
               Testar som
             </button>
             <Link className="gengo-secondary" href="/conexoes" target="_blank" rel="noopener">
-              Gerenciar conexões MCP
+              Conexões MCP
             </Link>
           </section>
         )}
