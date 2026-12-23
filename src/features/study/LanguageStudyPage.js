@@ -26,6 +26,8 @@ import PhraseGeneratorPanel from "@/components/study/PhraseGeneratorPanel";
 import TextLibraryPanel from "@/components/study/TextLibraryPanel";
 import { useDictionaryWarmup, useStudyData, useWordLookup } from "@/features/study/hooks";
 
+import { applyPendingReviews, useReviewQueue } from "@/features/study/useReviewQueue";
+
 function FormField({ label, hint, children }) {
   return (
     <label className="form-field">
@@ -55,11 +57,9 @@ export default function LanguageStudyPage({ account, config }) {
   const [sound, setSound] = useState(false);
   const [soundVolume, setSoundVolume] = useState(50);
   const soundContext = useRef(null);
-  const [reviewStatus, setReviewStatus] = useState({ pending: 0, error: "" });
+  const { enqueue, reviews, rejected, storageError, clearRejected } = useReviewQueue({ accountId: account.id, language, setData, isLoading });
+  const reviewData = useMemo(() => applyPendingReviews(data, reviews, language), [data, reviews, language]);
   const [hasReviewed, setHasReviewed] = useState(false);
-  const outboundReviews = useRef([]);
-  const reviewSending = useRef(false);
-  const [reviewConflict, setReviewConflict] = useState(false);
   const lastClick = useRef("");
   const reviewFocus = useRef(false);
   const wordInput = useRef(null);
@@ -73,13 +73,6 @@ export default function LanguageStudyPage({ account, config }) {
       setSoundVolume(storedVolume !== null && /^\d{1,3}$/.test(storedVolume)
         ? Math.min(100, Number(storedVolume)) : 50);
     });
-    function warn(event) {
-      if (!outboundReviews.current.length) return;
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
   }, [soundKey, volumeKey]);
 
   function feedbackTone() {
@@ -150,9 +143,9 @@ export default function LanguageStudyPage({ account, config }) {
     setWordForm,
   });
 
-  const dueWords = useMemo(() => getDueItems(data.words), [data.words]);
-  const dueGrammar = useMemo(() => getDueItems(data.grammar), [data.grammar]);
-  const duePhrases = useMemo(() => getDueItems(data.phrases), [data.phrases]);
+  const dueWords = useMemo(() => getDueItems(reviewData.words), [reviewData.words]);
+  const dueGrammar = useMemo(() => getDueItems(reviewData.grammar), [reviewData.grammar]);
+  const duePhrases = useMemo(() => getDueItems(reviewData.phrases), [reviewData.phrases]);
   const allDueItems = useMemo(
     () => [
       ...dueWords.map((word) => ({ ...word, _section: "words" })),
@@ -164,12 +157,12 @@ export default function LanguageStudyPage({ account, config }) {
   const totalDueCount = allDueItems.length;
   const nextReviewAt = useMemo(() => {
     let next = Infinity;
-    for (const item of [...data.words, ...data.phrases, ...data.grammar]) {
+    for (const item of [...reviewData.words, ...reviewData.phrases, ...reviewData.grammar]) {
       const due = Date.parse(item.dueDate);
       if (due < next) next = due;
     }
     return Number.isFinite(next) ? next : null;
-  }, [data.words, data.phrases, data.grammar]);
+  }, [reviewData]);
   const allDueItemsRef = useRef(allDueItems);
   const reviewSessionItems = activeTab === "review" ? reviewQueue : allDueItems;
   const currentItem = reviewSessionItems[currentReviewIndex] || null;
@@ -205,6 +198,7 @@ export default function LanguageStudyPage({ account, config }) {
     let isActive = true;
     queueMicrotask(() => {
       if (!isActive) return;
+      lastClick.current = "";
       setReviewQueue(allDueItemsRef.current);
       setCurrentReviewIndex(0);
       setIsRevealed(false);
@@ -401,68 +395,15 @@ export default function LanguageStudyPage({ account, config }) {
     element.focus({ preventScroll: true });
   }
 
-  async function syncReviews() {
-    if (reviewSending.current || !outboundReviews.current.length) return;
-    reviewSending.current = true;
-    setReviewStatus({ pending: outboundReviews.current.length, error: "" });
-    try {
-      while (outboundReviews.current.length) {
-        const review = outboundReviews.current[0];
-        const response = await fetch("/api/reviews", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(review),
-          signal: AbortSignal.timeout?.(10000),
-        });
-        const result = await response.json();
-        if (response.status === 404 || response.status === 409) {
-          // Later ratings of this same card also depend on its stale revision.
-          const unrelated = (item) => item.id !== review.id || item.section !== review.section;
-          outboundReviews.current = outboundReviews.current.filter(unrelated);
-          setReviewConflict(true);
-          setReviewStatus({ pending: outboundReviews.current.length, error: "" });
-          continue;
-        }
-        if (!response.ok) {
-          const error = new Error(result.message || "Não foi possível salvar a avaliação.");
-          error.restart = response.status >= 400 && response.status < 500 && response.status !== 429;
-          throw error;
-        }
-        outboundReviews.current.shift();
-        if (result.item) {
-          setData((before) => ({
-            ...before,
-            [review.section]: before[review.section].map((item) =>
-              item.id === review.id && item.reviewRevision <= result.item.reviewRevision
-                ? { ...item, ...result.item }
-                : item
-            ),
-          }));
-        }
-        setReviewStatus({ pending: outboundReviews.current.length, error: "" });
-      }
-    } catch (error) {
-      setReviewStatus({
-        pending: outboundReviews.current.length,
-        error: error.restart ? error.message : "Avaliação pendente. Confira a conexão e tente novamente.",
-        restart: Boolean(error.restart),
-      });
-    } finally {
-      reviewSending.current = false;
-    }
-  }
-
-  function reviewItem(difficulty) {
-    if (!currentItem || reviewStatus.error || reviewConflict || isSaving) return;
+  function reviewItem(difficulty, reviewedAt) {
+    if (!currentItem) return;
     const { _section: section, id, reviewRevision } = currentItem;
     const clickKey = [section, id, reviewRevision, currentReviewIndex].join(":");
     if (lastClick.current === clickKey) return;
-    const next = { ...scheduleReviewItem(currentItem, difficulty), reviewRevision: reviewRevision + 1 };
-    outboundReviews.current.push({ section, id, reviewRevision, difficulty, language, eventId: reviewEventId() });
+    const next = { ...scheduleReviewItem(currentItem, difficulty, reviewedAt), reviewRevision: reviewRevision + 1 };
+    enqueue({ section, id, reviewRevision, difficulty, language, reviewedAt, eventId: reviewEventId() });
     lastClick.current = clickKey;
     setHasReviewed(true);
-    setReviewStatus({ pending: outboundReviews.current.length, error: "" });
-    setData((before) => ({ ...before, [section]: before[section].map((item) => item.id === id ? next : item) }));
     setIsRevealed(false);
     reviewFocus.current = true;
     if (difficulty === "again") {
@@ -471,7 +412,6 @@ export default function LanguageStudyPage({ account, config }) {
       setCurrentReviewIndex((index) => index + 1);
     }
     feedbackTone();
-    void syncReviews();
   }
 
   function mergeVocabularyWord(word) {
@@ -498,10 +438,10 @@ export default function LanguageStudyPage({ account, config }) {
       <div className="study-shell">
         <div className="study-mobile-bar">
           <button type="button" aria-expanded={menuOpen} aria-controls="gengo-sidebar" onClick={() => setMenuOpen(!menuOpen)}>☰<span className="sr-only"> Menu</span></button>
-          <Link className="gengo-logo" href="/" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }}>Gengo 語</Link>
+          <Link className="gengo-logo" href="/">Gengo 語</Link>
         </div>
         <aside id="gengo-sidebar" className={`study-sidebar ${menuOpen ? "menu-open" : ""}`}>
-          <Link href="/" className="gengo-logo study-desktop-logo" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }}>Gengo 語</Link>
+          <Link href="/" className="gengo-logo study-desktop-logo">Gengo 語</Link>
           <nav className="gengo-study-nav" aria-label="Módulos de estudo">
             {STUDY_TABS.map((tab) => (
               <button type="button" key={tab.id}
@@ -514,7 +454,7 @@ export default function LanguageStudyPage({ account, config }) {
           </nav>
           <div className="study-account">
             <span>Plano {account.plan === "pro" ? "Pro" : "Free"}</span>
-            <button type="button" disabled={Boolean(reviewStatus.pending) || isLoggingOut} onClick={signOut}>
+            <button type="button" disabled={isLoggingOut} onClick={signOut}>
               {isLoggingOut ? "Saindo…" : "Sair"}
             </button>
             {logoutError && <p className="account-error" role="alert">{logoutError}</p>}
@@ -524,8 +464,8 @@ export default function LanguageStudyPage({ account, config }) {
           <header className="gengo-study-header">
             <h1>{STUDY_TABS.find((tab) => tab.id === activeTab)?.label}</h1>
             <div className="language-switch" aria-label="Idioma de estudo">
-              <Link href="/japones" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }} aria-current={language === "ja" ? "page" : undefined}>Japonês</Link>
-              <Link href="/mandarim" onNavigate={(event) => { if (reviewStatus.pending) event.preventDefault(); }} aria-current={language === "zh" ? "page" : undefined}>Mandarim</Link>
+              <Link href="/japones" aria-current={language === "ja" ? "page" : undefined}>Japonês</Link>
+              <Link href="/mandarim" aria-current={language === "zh" ? "page" : undefined}>Mandarim</Link>
             </div>
           </header>
           {(isLoading || isSaving || saveMessage || error) && (
@@ -539,30 +479,16 @@ export default function LanguageStudyPage({ account, config }) {
               <button className="gengo-secondary" type="button" onClick={retryLoad}>Tentar novamente</button>
             </div>
           )}
-          {reviewStatus.pending > 0 && !reviewStatus.error && activeTab !== "review" && (
-            <p className="study-status" role="status">Sincronizando avaliações…</p>
+          {reviews.length > 0 && (
+            <p className="study-status" role="status">Avaliações aguardando sincronização: {reviews.length}.</p>
           )}
-          {reviewConflict && !reviewStatus.pending && (
-            <div className="review-notice" role="alert">
-              Um cartão mudou ou foi removido em outra sessão. As avaliações em conflito não foram aplicadas.
-              <button className="gengo-secondary" type="button" onClick={() => {
-                lastClick.current = "";
-                setReviewConflict(false);
-                retryLoad();
-              }}>Atualizar cartões e continuar</button>
-            </div>
+          {storageError && reviews.length > 0 && (
+            <p className="study-status" role="status">O armazenamento do navegador está indisponível. Mantenha a página aberta até sincronizar.</p>
           )}
-          {reviewStatus.error && (
-            <div className="review-notice" role="alert">
-              {reviewStatus.error}
-              <button className="gengo-secondary" type="button" onClick={() => {
-                if (reviewStatus.restart) {
-                  if (!window.confirm("As avaliações ainda pendentes serão descartadas. Recarregar?")) return;
-                  outboundReviews.current = [];
-                  window.location.reload();
-                } else void syncReviews();
-              }}>{reviewStatus.restart ? "Recarregar revisão" : "Tentar novamente"}</button>
-            </div>
+          {rejected && (
+            <p className="study-status" role="status">Algumas avaliações não foram aplicadas. Atualize os cartões para ver o estado atual.
+              {" "}<button className="gengo-secondary" type="button" onClick={() => { clearRejected(); retryLoad(); }}>Atualizar cartões</button>
+            </p>
           )}
           <section className="study-content">
         {activeTab === "settings" && (
@@ -770,7 +696,7 @@ export default function LanguageStudyPage({ account, config }) {
               <>
                 <div className="gengo-review-progress">
                   <strong>{currentReviewIndex + 1} de {reviewSessionItems.length}</strong>
-                  <span role="status">{reviewStatus.error || reviewConflict ? "" : reviewStatus.pending ? "Sincronizando…" : hasReviewed ? "Salvo" : ""}</span>
+                  <span role="status">{hasReviewed && !rejected && !reviews.length ? "Salvo" : ""}</span>
                 </div>
                 <progress value={currentReviewIndex + 1} max={reviewSessionItems.length} />
                 <article className="gengo-review-card">
@@ -787,7 +713,7 @@ export default function LanguageStudyPage({ account, config }) {
                     {reviewOptions.map(({ difficulty, nextItem }) => (
                       <button type="button" className={difficulty === "good" ? "gengo-primary" : "gengo-secondary"}
                         key={difficulty} ref={difficulty === "again" ? focusReviewControl : undefined}
-                        disabled={Boolean(reviewStatus.error) || reviewConflict || isSaving} onClick={() => reviewItem(difficulty)}>
+                        onClick={() => reviewItem(difficulty, Date.now())}>
                         {reviewDifficultyLabel(difficulty)}
                         <small>{formatReviewInterval(nextItem.intervalDays)}</small>
                       </button>
@@ -800,8 +726,8 @@ export default function LanguageStudyPage({ account, config }) {
               </>
             ) : (
               <div ref={focusReviewControl} tabIndex={-1}>
-                <EmptyState symbol={reviewConflict ? "!" : "✓"} title={reviewConflict ? "Atualize a revisão" : currentReviewIndex > 0 ? "Revisão concluída" : "Tudo em dia"}
-                  description={reviewStatus.pending ? "Há avaliações para sincronizar." : "Nenhum cartão pendente."} />
+                <EmptyState symbol="✓" title={currentReviewIndex > 0 ? "Revisão concluída" : "Tudo em dia"}
+                  description="Nenhum cartão pendente." />
               </div>
             )}
           </section>

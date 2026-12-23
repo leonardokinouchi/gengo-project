@@ -29,14 +29,36 @@ export async function testBrowser(origin) {
     await click("Revisão");
     await click("Virar cartão");
     await expect(page.getByText("gato")).toBeVisible();
-    await page.route("**/api/reviews", (route) => route.abort(), { times: 1 });
+    const attempts = [];
+    let failReviews = true;
+    await page.route("**/api/reviews", async (route) => {
+      attempts.push(route.request().postDataJSON());
+      if (failReviews) await route.abort();
+      else await route.continue();
+    });
     await click(/Rever agora/);
-    await click("Tentar novamente");
-    await expect(page.getByText("Salvo", { exact: true })).toBeVisible();
+    await expect(page.getByText("Avaliações aguardando sincronização: 1.")).toBeVisible();
     await click("Virar cartão");
     await click(/^Bom/);
     await expect(page.getByText("Revisão concluída")).toBeVisible();
-    await expect(page.getByText("Nenhum cartão pendente.")).toBeVisible();
+    await expect(page.getByText("Avaliações aguardando sincronização: 2.")).toBeVisible();
+    await expect.poll(() => attempts.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(attempts.map((attempt) => attempt.eventId)).size).toBe(1);
+    const pending = await page.evaluate(() => Object.keys(localStorage)
+      .filter((key) => key.startsWith("gengo-review-event:")));
+    expect(pending).toHaveLength(2);
+    failReviews = false;
+    await page.reload();
+    await expect.poll(async () => {
+      const response = await page.request.get("/api/study-data?language=ja");
+      const { data } = await response.json();
+      return data.words.find((word) => word.hanzi === "猫")?.reviewRevision;
+    }).toBe(2);
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
+      .filter((key) => key.startsWith("gengo-review-event:")).length)).toBe(0);
+    const sent = [...new Map(attempts.map((attempt) => [attempt.eventId, attempt])).values()];
+    expect(sent.map((attempt) => attempt.reviewRevision)).toEqual([0, 1]);
+    expect(sent.map((attempt) => attempt.difficulty)).toEqual(["again", "good"]);
     await click("Palavras");
     await inputs.nth(0).fill("犬");
     await inputs.nth(1).fill("いぬ");
@@ -53,7 +75,8 @@ export async function testBrowser(origin) {
     });
     expect(concurrent.ok()).toBeTruthy();
     await click(/^Difícil/);
-    await click("Atualizar cartões e continuar");
+    await expect(page.getByText("Revisão concluída")).toBeVisible();
+    await click("Atualizar cartões");
     await expect(page.getByText("Tudo em dia")).toBeVisible();
     await page.context().clearCookies();
     await assert.rejects(connect(origin, async (url) => {

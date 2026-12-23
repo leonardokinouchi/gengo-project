@@ -598,12 +598,14 @@ export function applyStudyChanges(connection, account, language, changes) {
 }
 
 export function recordReview(connection, language, input) {
-  const { section, id, difficulty, eventId, reviewRevision } = input || {};
+  const { section, id, difficulty, eventId, reviewRevision, reviewedAt } = input || {};
   if (!SRS_TIMESTAMP_TABLES.includes(section) || !["again", "hard", "good", "easy"].includes(difficulty)
       || typeof id !== "string" || id.length > 128 || typeof eventId !== "string" || !/^[a-f0-9-]{36}$/.test(eventId)
       || !Number.isInteger(reviewRevision) || reviewRevision < 0) {
     throw new RequestError(400, "Avaliação inválida.");
   }
+  const now = Date.now();
+  const reviewTime = Number.isSafeInteger(reviewedAt) && reviewedAt > 0 ? Math.min(reviewedAt, now) : now;
   return connection.transaction(() => {
     const previous = connection.prepare("SELECT * FROM review_events WHERE id = ?").get(eventId);
     if (previous && (previous.item_id !== id || previous.language !== language || previous.section !== section || previous.difficulty !== difficulty)) {
@@ -618,7 +620,7 @@ export function recordReview(connection, language, input) {
     if (previous) return item || null;
     if (!item) throw new RequestError(404, "Cartão não encontrado.");
     if (item.reviewRevision !== reviewRevision) throw new RequestError(409, "Este cartão mudou em outra sessão. Reabra a revisão.");
-    const saved = { ...scheduleReviewItem(item, difficulty), reviewRevision: item.reviewRevision + 1 };
+    const saved = { ...scheduleReviewItem(item, difficulty, Math.max(reviewTime, Date.parse(item.lastReviewedAt) || 0)), reviewRevision: item.reviewRevision + 1 };
     connection.prepare(`
       UPDATE ${section} SET reviews_count = @reviewsCount, interval_days = @intervalDays,
         ease_factor = @easeFactor, due_date = @dueDate, last_reviewed_at = @lastReviewedAt,

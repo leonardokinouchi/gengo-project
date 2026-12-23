@@ -16,14 +16,14 @@ function minutesToDays(minutes) {
   return minutes / 1440;
 }
 
-function minutesFromNow(minutes) {
-  const next = new Date();
+function minutesAfter(reviewedAt, minutes) {
+  const next = new Date(reviewedAt);
   next.setMinutes(next.getMinutes() + minutes);
   return next.toISOString();
 }
 
-function daysFromNow(days) {
-  const next = new Date();
+function daysAfter(reviewedAt, days) {
+  const next = new Date(reviewedAt);
   next.setDate(next.getDate() + days);
   return next.toISOString();
 }
@@ -52,11 +52,11 @@ function getHardLearningDelay(stepIndex, steps) {
   return steps[stepIndex] || steps[steps.length - 1];
 }
 
-function getDaysLate(item) {
+function getDaysLate(item, reviewedAt) {
   if (!item.dueDate) return 0;
   const due = new Date(item.dueDate);
   if (Number.isNaN(due.getTime())) return 0;
-  const diff = Date.now() - due.getTime();
+  const diff = reviewedAt - due.getTime();
   return Math.max(0, diff / 86400000);
 }
 
@@ -102,7 +102,7 @@ function getPhase(item) {
   return item.phase || (item.reviewsCount === 0 ? "learning" : "review");
 }
 
-function handleLearningStep(item, difficulty) {
+function handleLearningStep(item, difficulty, reviewedAt) {
   const stepIndex = item.stepIndex ?? 0;
   const phase = getPhase(item);
   const steps = getLearningSteps(phase);
@@ -114,7 +114,7 @@ function handleLearningStep(item, difficulty) {
       phase,
       stepIndex: 0,
       intervalDays: minutesToDays(firstStep),
-      dueDate: minutesFromNow(0),
+      dueDate: minutesAfter(reviewedAt, 0),
     };
   }
 
@@ -125,14 +125,14 @@ function handleLearningStep(item, difficulty) {
       phase,
       stepIndex,
       intervalDays: minutesToDays(delay),
-      dueDate: minutesFromNow(delay),
+      dueDate: minutesAfter(reviewedAt, delay),
     };
   }
 
   if (difficulty === "good") {
     const nextStep = stepIndex + 1;
     if (nextStep >= steps.length) {
-      return graduateCard(item, "review");
+      return graduateCard(item, "review", reviewedAt);
     }
     const delay = steps[nextStep];
     return {
@@ -140,18 +140,18 @@ function handleLearningStep(item, difficulty) {
       phase,
       stepIndex: nextStep,
       intervalDays: minutesToDays(delay),
-      dueDate: minutesFromNow(delay),
+      dueDate: minutesAfter(reviewedAt, delay),
     };
   }
 
   if (difficulty === "easy") {
-    return graduateCard(item, "review", true);
+    return graduateCard(item, "review", reviewedAt, true);
   }
 
   return item;
 }
 
-function graduateCard(item, nextPhase, easy = false) {
+function graduateCard(item, nextPhase, reviewedAt, easy = false) {
   const currentPhase = getPhase(item);
   let interval = easy ? EASY_INTERVAL_DAYS : GRADUATING_INTERVAL_DAYS;
 
@@ -166,15 +166,15 @@ function graduateCard(item, nextPhase, easy = false) {
     intervalDays: interval,
     easeFactor: Number.isFinite(item.easeFactor) ? item.easeFactor : DEFAULT_EASE,
     reviewsCount: (item.reviewsCount || 0) + 1,
-    lastReviewedAt: new Date().toISOString(),
-    dueDate: daysFromNow(interval),
+    lastReviewedAt: new Date(reviewedAt).toISOString(),
+    dueDate: daysAfter(reviewedAt, interval),
   };
 }
 
-function handleReviewPhase(item, difficulty) {
+function handleReviewPhase(item, difficulty, reviewedAt) {
   let ef = Number.isFinite(item.easeFactor) ? item.easeFactor : DEFAULT_EASE;
   const interval = clampInterval(Number.isFinite(item.intervalDays) ? item.intervalDays : 1);
-  const daysLate = getDaysLate(item);
+  const daysLate = getDaysLate(item, reviewedAt);
   let nextInterval = 1;
   let nextPhase = "review";
 
@@ -202,12 +202,12 @@ function handleReviewPhase(item, difficulty) {
     easeFactor: Number(ef.toFixed(2)),
     reviewsCount: (item.reviewsCount || 0) + 1,
     lapses: difficulty === "again" ? (item.lapses || 0) + 1 : item.lapses || 0,
-    lastReviewedAt: new Date().toISOString(),
-    dueDate: difficulty === "again" ? minutesFromNow(0) : daysFromNow(nextInterval),
+    lastReviewedAt: new Date(reviewedAt).toISOString(),
+    dueDate: difficulty === "again" ? minutesAfter(reviewedAt, 0) : daysAfter(reviewedAt, nextInterval),
   };
 }
 
-export function scheduleReviewItem(item, difficulty) {
+export function scheduleReviewItem(item, difficulty, reviewedAt = Date.now()) {
   if (!["again", "hard", "good", "easy"].includes(difficulty)) {
     throw new Error(`Invalid review difficulty: ${difficulty}`);
   }
@@ -215,10 +215,10 @@ export function scheduleReviewItem(item, difficulty) {
   const phase = getPhase(item);
 
   if (isLearning(phase)) {
-    return handleLearningStep(item, difficulty);
+    return handleLearningStep(item, difficulty, reviewedAt);
   }
 
-  return handleReviewPhase(item, difficulty);
+  return handleReviewPhase(item, difficulty, reviewedAt);
 }
 
 export function reviewDifficultyLabel(difficulty) {
